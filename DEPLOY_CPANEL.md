@@ -206,12 +206,23 @@ Configuration:
 Production deployment (after pushing to `main`):
 
 ```bash
-# One time: replace the old frontend-only deploy script.
-cp /home/communi/csp-source/scripts/deploy-cpanel.sh /home/communi/deploy-cpanel.sh
+# One time: locate your checkout and pull the deploy script into it.
+find /home/communi -maxdepth 4 -type d -name .git -print
+cd PATH_PRINTED_ABOVE
+git pull --ff-only origin main
+
+cp scripts/deploy-cpanel.sh /home/communi/deploy-cpanel.sh
 chmod +x /home/communi/deploy-cpanel.sh
 
 # Every release:
 /home/communi/deploy-cpanel.sh
+```
+
+The script finds the checkout automatically, so its folder name does not
+matter. If `find` prints nothing, clone the public repo first:
+
+```bash
+cd /home/communi && git clone https://github.com/ayushkli86/campaign-services-platform.git csp-source
 ```
 
 The script pulls the repo, copies the built frontend, copies only the backend

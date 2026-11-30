@@ -7,9 +7,19 @@
 # contain deployment-specific credentials and user data.
 set -e
 
-SOURCE=/home/communi/csp-source
 APP=/home/communi/backend
 WEB=/home/communi/public_html
+
+# Find the checkout regardless of its folder name (old guides used csp-source).
+SOURCE=/home/communi/csp-source
+if [ ! -d "$SOURCE/.git" ]; then
+  SOURCE=$(find /home/communi -maxdepth 4 -type d -name .git -print -quit 2>/dev/null | xargs -r dirname)
+fi
+if [ -z "$SOURCE" ] || [ ! -d "$SOURCE/.git" ]; then
+  echo "ERROR: no git checkout found under /home/communi. Clone the repo first." >&2
+  exit 1
+fi
+echo "Using checkout: $SOURCE"
 
 cd "$SOURCE"
 git pull --ff-only origin main
