@@ -16,7 +16,12 @@ export default function ClientServices() {
               <div key={service.type} className="cs-panel p-5">
                 <h2 className="font-display font-bold">{service.name}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{service.description}</p>
-                <Link to="/client/request-service" className="cs-btn-primary mt-4">Request service</Link>
+                <Link
+                  to={`/client/request-service?service=${encodeURIComponent(service.type)}&queue=${encodeURIComponent(service.queue_key)}`}
+                  className="cs-btn-primary mt-4"
+                >
+                  Request service
+                </Link>
               </div>
             ))}
           </div>

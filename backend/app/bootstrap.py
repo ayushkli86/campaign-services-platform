@@ -12,6 +12,7 @@ DEFAULT_SERVICES = [
     ("photo_editing", "Photo editing", "Retouching, background removal, colour correction and enhancement.", 4),
     ("graphic_design", "Graphic design", "Posters, banners, brand collateral and print-ready artwork.", 5),
     ("custom", "Custom services", "Flexible requests for digital work outside the standard catalogue.", 6),
+    ("advertising", "Advertising", "Campaign advertising creative and authorized publishing support.", 7),
 ]
 
 DEFAULT_SETTINGS = {

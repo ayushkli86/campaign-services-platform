@@ -1,14 +1,15 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api, errorMessage } from "../lib/api";
-import { useApiMutation } from "../lib/query";
+import { useApiMutation, useApiQuery } from "../lib/query";
 import { splitRecipients } from "../lib/format";
-import type { SmsValidation } from "../lib/types";
+import type { ServiceItem, SmsValidation } from "../lib/types";
 import { useToast } from "../components/Toast";
-import { Field, PageHeader, StatCard } from "../components/ui";
+import { QueryPanel } from "../components/QueryPanel";
+import { EmptyState, Field, PageHeader, StatCard } from "../components/ui";
 
 type RecipientImport = {
   recipients: string[];
@@ -43,7 +44,7 @@ function SubmissionConfirmation({ requestId, publicId, note }: { requestId: numb
 }
 
 const standardSchema = z.object({
-  service_type: z.enum(["video_editing", "social_media", "advertising", "photo_editing", "graphic_design", "custom"]),
+  service_type: z.string().min(2).max(40),
   title: z.string().min(3, "Add a title").max(200),
   description: z.string().min(5, "Describe what you need").max(10000),
   requested_deadline: z.string().optional(),
@@ -65,14 +66,17 @@ const smsSchema = z.object({
 });
 type SmsValues = z.infer<typeof smsSchema>;
 
-function StandardRequest() {
+function StandardRequest({ services, initialService }: { services: ServiceItem[]; initialService: string }) {
   const toast = useToast();
   const [created, setCreated] = useState<CreatedRequest | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
   const form = useForm<StandardValues>({
     resolver: zodResolver(standardSchema),
-    defaultValues: { service_type: "video_editing", title: "", description: "", requested_deadline: "" },
+    defaultValues: { service_type: initialService, title: "", description: "", requested_deadline: "" },
   });
+  useEffect(() => {
+    form.setValue("service_type", initialService);
+  }, [form, initialService]);
   const mutation = useApiMutation<CreatedRequest, StandardValues>(
     (values) => api.post("/client/requests", { ...values, request_data: {}, requested_deadline: values.requested_deadline || null }),
     {
@@ -107,12 +111,9 @@ function StandardRequest() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Service" error={form.formState.errors.service_type?.message}>
           <select className="cs-input" {...form.register("service_type")}>
-            <option value="video_editing">Video editing</option>
-            <option value="social_media">Social media design</option>
-            <option value="advertising">Advertising</option>
-            <option value="photo_editing">Photo editing</option>
-            <option value="graphic_design">Graphic design</option>
-            <option value="custom">Custom service</option>
+            {services.map((service) => (
+              <option key={service.type} value={service.type}>{service.name}</option>
+            ))}
           </select>
         </Field>
         <Field label="Requested deadline" error={form.formState.errors.requested_deadline?.message}>
@@ -341,31 +342,56 @@ function SmsRequest() {
 }
 
 export default function RequestService() {
-  const [tab, setTab] = useState<"standard" | "sms">("standard");
+  const [params] = useSearchParams();
+  const services = useApiQuery<ServiceItem[]>(["public", "services"], "/public/services");
+  const [tab, setTab] = useState<"standard" | "sms">(params.get("queue") === "sms" ? "sms" : "standard");
+  const requestedService = params.get("service") ?? "";
+
   return (
     <>
       <PageHeader eyebrow="Client portal" title="Request a service" description="Submit your requirements for review. Nothing is sent, published or charged automatically." />
-      <div className="mb-5 flex gap-2 border-b border-line" role="tablist" aria-label="Request type">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "standard"}
-          className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab === "standard" ? "border-brand-600 text-brand-600" : "border-transparent text-muted"}`}
-          onClick={() => setTab("standard")}
-        >
-          Standard service
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "sms"}
-          className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab === "sms" ? "border-brand-600 text-brand-600" : "border-transparent text-muted"}`}
-          onClick={() => setTab("sms")}
-        >
-          Bulk SMS
-        </button>
-      </div>
-      {tab === "standard" ? <StandardRequest /> : <SmsRequest />}
+      <QueryPanel
+        query={services}
+        empty={<EmptyState title="No services are published" description="An administrator must publish a service before requests can be submitted." />}
+      >
+        {(data) => {
+          const standardServices = data.filter((service) => service.queue_key !== "sms");
+          const activeTab = tab === "sms" || standardServices.length === 0 ? "sms" : "standard";
+          const initialService = standardServices.some((service) => service.type === requestedService)
+            ? requestedService
+            : standardServices[0]?.type ?? "custom";
+          return (
+            <>
+              <div className="mb-5 flex gap-2 border-b border-line" role="tablist" aria-label="Request type">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "standard"}
+                  disabled={standardServices.length === 0}
+                  className={`border-b-2 px-4 py-2 text-sm font-semibold disabled:opacity-40 ${activeTab === "standard" ? "border-brand-600 text-brand-600" : "border-transparent text-muted"}`}
+                  onClick={() => setTab("standard")}
+                >
+                  Standard service
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "sms"}
+                  className={`border-b-2 px-4 py-2 text-sm font-semibold ${activeTab === "sms" ? "border-brand-600 text-brand-600" : "border-transparent text-muted"}`}
+                  onClick={() => setTab("sms")}
+                >
+                  Bulk SMS
+                </button>
+              </div>
+              {activeTab === "standard" ? (
+                <StandardRequest services={standardServices} initialService={initialService} />
+              ) : (
+                <SmsRequest />
+              )}
+            </>
+          );
+        }}
+      </QueryPanel>
     </>
   );
 }

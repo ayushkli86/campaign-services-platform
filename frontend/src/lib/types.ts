@@ -15,6 +15,7 @@ export interface LoginResponse {
 
 export interface ServiceItem {
   type: string;
+  queue_key: string;
   name: string;
   description: string;
 }

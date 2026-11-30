@@ -37,7 +37,8 @@ def _announcement_out(a):
 def public_services(db: Session = Depends(get_db)):
     rows = db.scalars(select(ServiceCategory).where(ServiceCategory.is_active.is_(True))
                       .order_by(ServiceCategory.sort_order)).all()
-    return [{"type": r.type, "name": r.name, "description": r.description} for r in rows]
+    return [{"type": r.type, "queue_key": r.queue_key, "name": r.name,
+             "description": r.description} for r in rows]
 
 
 @router.get("/public/portfolio")
@@ -73,8 +74,9 @@ def public_settings(db: Session = Depends(get_db)):
 @router.get("/admin/categories")
 def admin_categories(db: Session = Depends(get_db), user: User = Depends(require_roles(*MANAGE, "staff"))):
     rows = db.scalars(select(ServiceCategory).order_by(ServiceCategory.sort_order)).all()
-    return [{"id": r.id, "type": r.type, "name": r.name, "description": r.description,
-             "is_active": r.is_active, "sort_order": r.sort_order} for r in rows]
+    return [{"id": r.id, "type": r.type, "queue_key": r.queue_key, "name": r.name,
+             "description": r.description, "is_active": r.is_active,
+             "sort_order": r.sort_order} for r in rows]
 
 
 @router.post("/admin/categories", status_code=201)

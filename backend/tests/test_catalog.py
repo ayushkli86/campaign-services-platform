@@ -93,3 +93,6 @@ def test_bootstrap_backfills_missing_queue_keys_without_overwriting():
         ensure_defaults(db)
         db.refresh(row)
         assert row.queue_key == "custom-override"  # operator choice is preserved
+
+        row.queue_key = "video"  # leave shared test data as other suites expect
+        db.commit()

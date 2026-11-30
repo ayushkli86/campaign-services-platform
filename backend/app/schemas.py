@@ -127,6 +127,7 @@ class AnnouncementIn(BaseModel):
 
 class ServiceCategoryIn(BaseModel):
     type: str = Field(min_length=2, max_length=40)
+    queue_key: str = Field(max_length=40, default="")
     name: str = Field(min_length=2, max_length=120)
     description: str = Field(max_length=5000, default="")
     is_active: bool = True

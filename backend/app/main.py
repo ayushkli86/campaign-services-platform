@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 from app.db import Base, engine, get_db, SessionLocal
-from app.models import User, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
+from app.models import User, ServiceCategory, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
 from app.utils import normalize_nepali_phone
 from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, QuoteIn, SMSRequestIn, MessageIn
 from app.security import hash_password, verify_password, create_token, current_user, require_roles
@@ -75,9 +75,14 @@ def me(user: User = Depends(current_user)):
 
 @app.post("/api/v1/client/requests")
 def create_request(data: RequestIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    allowed = {"video_editing","social_media","advertising","photo_editing","graphic_design","custom"}
-    if data.service_type not in allowed:
+    if data.service_type == "bulk_sms":
         raise HTTPException(400, "Use the dedicated SMS campaign request endpoint for bulk SMS")
+    # Service types come from the central catalog. Adding a service is a data
+    # change, not a code change; inactive categories cannot accept requests.
+    category = db.scalar(select(ServiceCategory).where(
+        ServiceCategory.type == data.service_type, ServiceCategory.is_active.is_(True)))
+    if not category:
+        raise HTTPException(400, "Unknown or inactive service")
     req = ServiceRequest(public_id="REQ-" + uuid.uuid4().hex[:10].upper(),
         client_id=user.id, service_type=data.service_type, title=data.title,
         description=data.description, request_data=data.request_data,

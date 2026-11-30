@@ -22,6 +22,7 @@ QUEUE_KEYS = {
     "photo_editing": "photo",
     "graphic_design": "design",
     "custom": "custom",
+    "advertising": "social_media",
 }
 
 
