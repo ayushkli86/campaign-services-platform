@@ -2,6 +2,7 @@
 
 from sqlalchemy import select
 
+from app.catalog import queue_key_for
 from app.models import ServiceCategory, SystemSetting
 
 DEFAULT_SERVICES = [
@@ -25,11 +26,17 @@ DEFAULT_SETTINGS = {
 
 
 def ensure_defaults(db):
-    existing = {row.type for row in db.scalars(select(ServiceCategory)).all()}
+    existing = {row.type: row for row in db.scalars(select(ServiceCategory)).all()}
     for type_, name, description, order in DEFAULT_SERVICES:
-        if type_ not in existing:
+        row = existing.get(type_)
+        if row is None:
             db.add(ServiceCategory(type=type_, name=name, description=description,
+                                   queue_key=queue_key_for(type_),
                                    is_active=True, sort_order=order))
+        elif not row.queue_key:
+            # Older deployments predate queue keys. Fill only empty values so
+            # an operator's explicit routing choice is never overwritten.
+            row.queue_key = queue_key_for(type_)
     for key, value in DEFAULT_SETTINGS.items():
         if not db.scalar(select(SystemSetting).where(SystemSetting.key == key)):
             db.add(SystemSetting(key=key, value=value))

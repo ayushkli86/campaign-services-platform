@@ -122,6 +122,7 @@ class ServiceCategory(Base):
     __tablename__ = "service_categories"
     id: Mapped[int] = mapped_column(primary_key=True)
     type: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    queue_key: Mapped[str] = mapped_column(String(40), default="", index=True)
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -10,6 +10,7 @@ from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, Quot
 from app.security import hash_password, verify_password, create_token, current_user, require_roles
 from app.aakashsms import AakashSMS
 from app.config import settings
+from app.catalog import REQUEST_STATUSES, SERVICE_QUEUES
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
 from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
@@ -45,6 +46,12 @@ def audit(db, actor, action, entity_type, entity_id, old="", new="", result="suc
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/v1/catalog")
+def catalog():
+    """Shared status/queue vocabulary for the public, client and admin areas."""
+    return {"statuses": list(REQUEST_STATUSES), "queues": list(SERVICE_QUEUES)}
 
 @app.post("/api/v1/auth/register")
 def register(data: RegisterIn, db: Session = Depends(get_db)):
