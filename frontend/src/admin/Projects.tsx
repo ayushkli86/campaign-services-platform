@@ -15,14 +15,17 @@ import { useToast } from "../components/Toast";
 export default function AdminProjects() {
   const [serviceType, setServiceType] = useState("");
   const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
   const projects = useApiQuery<Project[]>(
-    ["admin", "projects"], "/admin/projects",
-    { service_type: serviceType, status },
+    ["admin", "projects", serviceType, status, search], "/admin/projects",
+    { service_type: serviceType, status, ...(search ? { q: search } : {}) },
   );
   return (
     <>
       <PageHeader eyebrow="Operations center" title="Projects" description="All service requests visible to your role." />
       <div className="mb-4 flex flex-wrap gap-3">
+        <input className="cs-input max-w-64" aria-label="Search projects" placeholder="Reference, title or client"
+               value={search} onChange={(event) => setSearch(event.target.value)} />
         <select className="cs-input max-w-52" aria-label="Filter by service" value={serviceType} onChange={(event) => setServiceType(event.target.value)}>
           <option value="">All services</option>
           {["bulk_sms", "video_editing", "social_media", "advertising", "photo_editing", "graphic_design", "custom"].map((type) => (
@@ -44,6 +47,7 @@ export default function AdminProjects() {
                 { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
                 { key: "title", header: "Title", cell: (row) => row.title },
                 { key: "service", header: "Service", cell: (row) => label(row.service_type) },
+                { key: "queue", header: "Queue", cell: (row) => row.queue_key || "—" },
                 { key: "client", header: "Client ID", cell: (row) => `#${row.client_id ?? "—"}` },
                 { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
                 { key: "deadline", header: "Deadline", cell: (row) => dateText(row.deadline) },

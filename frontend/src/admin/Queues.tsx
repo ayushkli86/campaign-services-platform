@@ -15,7 +15,7 @@ import { useToast } from "../components/Toast";
 export const queueLinks = [
   { to: "/admin/video-queue", label: "Video editing", type: "video_editing" },
   { to: "/admin/social-media-queue", label: "Social media", type: "social_media" },
-  { to: "/admin/advertising-queue", label: "Advertising", type: "advertising" },
+  { to: "/admin/advertising-queue", label: "Advertising", type: "social_media" },
   { to: "/admin/photo-editing-queue", label: "Photo editing", type: "photo_editing" },
   { to: "/admin/graphic-design-queue", label: "Graphic design", type: "graphic_design" },
   { to: "/admin/custom-services", label: "Custom services", type: "custom" },
@@ -24,10 +24,10 @@ export const queueLinks = [
 export function AllQueues() {
   return (
     <>
-      <PageHeader eyebrow="Operations center" title="Service queues" description="Requests grouped by service type. Bulk SMS has its own review queue." />
+      <PageHeader eyebrow="Operations center" title="Service queues" description="Canonical views over the central request system. Advertising and social media share one queue; Bulk SMS has its own review queue." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {queueLinks.map((item) => (
-          <Link key={item.type} to={item.to} className="cs-card-link">
+          <Link key={item.to} to={item.to} className="cs-card-link">
             <h2 className="font-display text-lg font-bold">{item.label}</h2>
             <p className="mt-2 text-sm text-muted">Open the live queue →</p>
           </Link>
@@ -48,7 +48,11 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
   const toast = useToast();
   const { user } = useAuth();
   const canManage = user?.role === "admin" || user?.role === "super_admin" || user?.role === "manager";
-  const rows = useApiQuery<Project[]>(["admin", "queue", serviceType], `/admin/queues/${serviceType}`);
+  const [search, setSearch] = useState("");
+  const rows = useApiQuery<Project[]>(
+    ["admin", "queue", serviceType, search], `/admin/queues/${serviceType}`,
+    { q: search },
+  );
   const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff", undefined, canManage);
   const [completionTarget, setCompletionTarget] = useState<number | null>(null);
   const [noteTarget, setNoteTarget] = useState<number | null>(null);
@@ -82,7 +86,19 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
 
   return (
     <>
-      <PageHeader eyebrow="Operations center" title={title} description="Requests loaded from the live queue. Staff see only requests assigned to them." />
+      <PageHeader eyebrow="Operations center" title={title} description="One canonical queue view, loaded from the central request system. Staff see only requests assigned to them." />
+      <div className="cs-panel mb-5 flex flex-wrap items-center gap-3 p-5">
+        <label className="grid gap-1 text-sm" htmlFor="queue-search">
+          <span className="text-muted">Search this queue</span>
+          <input
+            id="queue-search"
+            className="cs-input min-w-72"
+            placeholder="Reference, title, client or service"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+      </div>
       {isExternalQueue && (
         <div className="cs-panel mb-5 border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <strong>No publishing or ad launch is performed from this screen.</strong> The API has no social publishing or advertising launch endpoint. Changing status to completed is an explicit status change only.
@@ -96,7 +112,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
               rowKey={(row) => row.id}
               columns={[
                 { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
-                { key: "title", header: "Title", cell: (row) => row.title },
+                { key: "title", header: "Title", cell: (row) => <><span className="font-semibold">{row.title}</span><br /><span className="text-xs text-muted">{row.client || "Client"}</span></> },
                 { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
                 { key: "assigned", header: "Assigned", cell: (row) => (row.assigned_to ? `#${row.assigned_to}` : "Unassigned") },
                 { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },

@@ -20,6 +20,8 @@ MANAGE = ("admin", "super_admin", "manager", "staff")
 def workflows(
     status: str | None = Query(default=None),
     service_type: str | None = Query(default=None),
+    queue_key: str | None = Query(default=None),
+    q: str | None = Query(default=None),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*MANAGE)),
 ):
@@ -59,4 +61,10 @@ def workflows(
             "created_at": request.created_at,
             "updated_at": request.updated_at,
         })
+    if queue_key:
+        output = [row for row in output if row["queue_key"] == queue_key]
+    if q:
+        needle = q.strip().lower()
+        output = [row for row in output if any(needle in str(value or "").lower() for value in (
+            row["public_id"], row["title"], row["client"], row["service_type"], row["queue"]))]
     return output

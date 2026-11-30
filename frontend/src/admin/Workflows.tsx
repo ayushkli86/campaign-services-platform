@@ -37,18 +37,30 @@ const SERVICE_TYPES = [
   ["bulk_sms", "Bulk SMS"],
 ] as const;
 
+const QUEUES = [
+  ["video", "Video Editing Queue"],
+  ["social_media", "Social Media Queue"],
+  ["design", "Design Queue"],
+  ["photo", "Photo Editing Queue"],
+  ["custom", "Custom Services Queue"],
+  ["sms", "SMS Queue"],
+] as const;
+
 export default function Workflows() {
   const toast = useToast();
   const { user } = useAuth();
   const canManage = user?.role === "admin" || user?.role === "super_admin" || user?.role === "manager";
   const [status, setStatus] = useState("");
   const [serviceType, setServiceType] = useState("");
+  const [queueKey, setQueueKey] = useState("");
+  const [search, setSearch] = useState("");
   const [completionTarget, setCompletionTarget] = useState<WorkflowRow | null>(null);
 
   const rows = useApiQuery<WorkflowRow[]>(
-    ["admin", "workflows", status, serviceType],
+    ["admin", "workflows", status, serviceType, queueKey, search],
     "/admin/workflows",
-    { ...(status ? { status } : {}), ...(serviceType ? { service_type: serviceType } : {}) },
+    { ...(status ? { status } : {}), ...(serviceType ? { service_type: serviceType } : {}),
+      ...(queueKey ? { queue_key: queueKey } : {}), ...(search ? { q: search } : {}) },
   );
   const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff", undefined, canManage);
 
@@ -90,6 +102,18 @@ export default function Workflows() {
             <option value="">All services</option>
             {SERVICE_TYPES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
+        </label>
+        <label className="grid gap-1 text-sm" htmlFor="workflow-queue">
+          <span className="text-muted">Queue</span>
+          <select id="workflow-queue" className="cs-input min-w-52" value={queueKey} onChange={(e) => setQueueKey(e.target.value)}>
+            <option value="">All queues</option>
+            {QUEUES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm" htmlFor="workflow-search">
+          <span className="text-muted">Search</span>
+          <input id="workflow-search" className="cs-input min-w-64" placeholder="Reference, title or client"
+                 value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
       </div>
       <div className="cs-panel">

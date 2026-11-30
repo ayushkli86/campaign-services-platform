@@ -10,8 +10,8 @@ from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, Quot
 from app.security import hash_password, verify_password, create_token, current_user, require_roles
 from app.aakashsms import AakashSMS
 from app.config import settings
-from app.catalog import REQUEST_STATUSES, SERVICE_QUEUES
-from app.request_engine import classify, new_request_id
+from app.catalog import QUEUE_KEYS, REQUEST_STATUSES, SERVICE_QUEUES, queue_key_for
+from app.request_engine import classify, new_request_id, queue_keys, queue_label, route_key_for
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
 from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
@@ -129,15 +129,28 @@ def my_requests(db: Session = Depends(get_db), user: User = Depends(current_user
     return [{"id":r.id,"public_id":r.public_id,"service_type":r.service_type,"title":r.title,
              "status":r.status,"created_at":r.created_at} for r in rows]
 
-@app.get("/api/v1/admin/queues/{service_type}")
-def admin_queue(service_type: str, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager","staff"))):
-    query = select(ServiceRequest).where(ServiceRequest.service_type == service_type).order_by(ServiceRequest.created_at.asc())
+@app.get("/api/v1/admin/queues/{queue_ref}")
+def admin_queue(queue_ref: str, q: str | None = None, db: Session = Depends(get_db),
+                user: User = Depends(require_roles("admin","manager","staff"))):
+    """One canonical queue view; legacy service paths resolve to their queue."""
+    keys = queue_keys(db)
+    target = queue_ref if queue_ref in QUEUE_KEYS else route_key_for(db, queue_ref)
+    query = select(ServiceRequest).order_by(ServiceRequest.created_at.asc())
     if user.role == "staff":
         query = query.where(ServiceRequest.assigned_to == user.id)
-    rows = db.scalars(query).all()
-    return [{"id":r.id,"public_id":r.public_id,"client_id":r.client_id,"title":r.title,
-             "description":r.description,"status":r.status,"priority":r.priority,
-             "assigned_to":r.assigned_to,"created_at":r.created_at} for r in rows]
+    rows = [row for row in db.scalars(query).all()
+            if keys.get(row.service_type, queue_key_for(row.service_type)) == target]
+    names = {person.id: person.name for person in db.scalars(select(User)).all()}
+    output = [{"id": r.id, "public_id": r.public_id, "client_id": r.client_id,
+               "client": names.get(r.client_id), "service_type": r.service_type,
+               "queue_key": target, "queue": queue_label(target), "title": r.title,
+               "description": r.description, "status": r.status, "priority": r.priority,
+               "assigned_to": r.assigned_to, "created_at": r.created_at} for r in rows]
+    if q:
+        needle = q.strip().lower()
+        output = [row for row in output if any(needle in str(value or "").lower() for value in (
+            row["public_id"], row["title"], row["description"], row["client"], row["service_type"]))]
+    return output
 
 @app.post("/api/v1/admin/requests/{request_id}/status")
 def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager","staff"))):

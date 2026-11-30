@@ -3,9 +3,11 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.audit import record
+from app.catalog import queue_key_for
 from app.db import get_db
 from app.models import (Attachment, Invoice, Notification, Payment, ServiceRequest,
                         SMSCampaign, User, UserProfile)
+from app.request_engine import queue_keys
 from app.schemas import AccountIn
 from app.security import current_user, hash_password, require_roles
 from app.utils import get_or_create_profile, notify, window_bounds
@@ -82,16 +84,18 @@ def update_staff(user_id: int, data: dict, db: Session = Depends(get_db),
     return _user_out(target, db.query(UserProfile).filter_by(user_id=target.id).first())
 
 
-def _project_out(r):
+def _project_out(r, keys=None):
     return {"id": r.id, "public_id": r.public_id, "client_id": r.client_id,
-            "service_type": r.service_type, "title": r.title, "description": r.description,
+            "service_type": r.service_type,
+            "queue_key": (keys or {}).get(r.service_type, queue_key_for(r.service_type)),
+            "title": r.title, "description": r.description,
             "status": r.status, "priority": r.priority, "assigned_to": r.assigned_to,
             "deadline": r.requested_deadline, "quote_amount": r.quote_amount,
             "currency": r.quote_currency, "created_at": r.created_at, "updated_at": r.updated_at}
 
 
 @router.get("/admin/projects")
-def projects(service_type: str | None = None, status: str | None = None,
+def projects(service_type: str | None = None, status: str | None = None, q: str | None = None,
              skip: int = 0, limit: int = Query(50, le=200), db: Session = Depends(get_db),
              user: User = Depends(require_roles(*MANAGE, "staff"))):
     query = select(ServiceRequest)
@@ -102,7 +106,14 @@ def projects(service_type: str | None = None, status: str | None = None,
     if status:
         query = query.where(ServiceRequest.status == status)
     rows = db.scalars(query.order_by(ServiceRequest.created_at.desc()).offset(skip).limit(limit)).all()
-    return [_project_out(r) for r in rows]
+    keys = queue_keys(db)
+    output = [_project_out(r, keys) for r in rows]
+    if q:
+        needle = q.strip().lower()
+        names = {person.id: person.name for person in db.scalars(select(User)).all()}
+        output = [row for row in output if any(needle in str(value or "").lower() for value in (
+            row["public_id"], row["title"], row["description"], row["service_type"], names.get(row["client_id"])))]
+    return output
 
 
 @router.get("/admin/projects/{request_id}")
@@ -112,7 +123,7 @@ def project(request_id: int, db: Session = Depends(get_db), user: User = Depends
         raise HTTPException(404, "Project not found")
     if user.role == "staff" and r.assigned_to != user.id:
         raise HTTPException(404, "Project not found")
-    return {**_project_out(r), "request_data": r.request_data,
+    return {**_project_out(r, queue_keys(db)), "request_data": r.request_data,
             "internal_notes": r.internal_notes if user.role != "client" else ""}
 
 
@@ -131,7 +142,7 @@ def client_project(request_id: int, db: Session = Depends(get_db), user: User = 
     r = db.get(ServiceRequest, request_id)
     if not r or r.client_id != user.id:
         raise HTTPException(404, "Project not found")
-    return {**_project_out(r), "request_data": r.request_data}
+    return {**_project_out(r, queue_keys(db)), "request_data": r.request_data}
 
 
 @router.post("/admin/requests/{request_id}/notes")

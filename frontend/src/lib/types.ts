@@ -73,7 +73,10 @@ export interface Project {
   id: number;
   public_id: string;
   client_id?: number;
+  client?: string | null;
   service_type: string;
+  queue_key?: string;
+  queue?: string;
   title: string;
   description?: string;
   status: string;
