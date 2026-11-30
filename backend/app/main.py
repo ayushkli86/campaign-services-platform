@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 from app.db import Base, engine, get_db, SessionLocal
 from app.models import User, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
-from app.utils import normalize_nepali_phone
+from app.utils import normalize_nepali_phone, notify
 from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, PlanIn, QuoteIn, SMSRequestIn, MessageIn
 from app.security import hash_password, verify_password, create_token, current_user, require_roles
 from app.aakashsms import AakashSMS
@@ -167,6 +167,12 @@ def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db)
     old = req.status; req.status = target
     if data.note and user.role in {"admin","manager"}: req.internal_notes += "\n" + data.note
     audit(db,user,"status_changed","service_request",req.id,old,target)
+    # The note is internal: clients get the shared status change only.
+    previous_label = canonical_status(old).replace("_", " ").title()
+    next_label = canonical_status(target).replace("_", " ").title()
+    notify(db, req.client_id, f"Status updated: {next_label}",
+           f"{req.public_id} moved from {previous_label} to {next_label}.",
+           kind="status", request_id=req.id)
     db.commit()
     return {"id":req.id,"status":target}
 

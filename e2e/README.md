@@ -35,3 +35,8 @@ The runner uses `/usr/bin/chromium` when present. Set
 
 Temporary accounts are removed through the Compose database service after each
 test. Set `E2E_CLEANUP=0` only when reusing a pre-provisioned account.
+
+The suite registers and logs in several accounts in a short window, so the
+local test backend should set `RATE_LIMIT_ENABLED=false` in `.env`. Keep the
+limiter enabled in deployed environments; do not weaken the production rule to
+accommodate tests.

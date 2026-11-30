@@ -1,6 +1,8 @@
 import { QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, type QueryParams } from "./api";
 
+export const LIVE_REFRESH_MS = 15_000;
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false },
@@ -13,11 +15,13 @@ export function useApiQuery<T>(
   path: string | null,
   params?: QueryParams,
   enabled = true,
+  live = false,
 ) {
   return useQuery<T, Error>({
     queryKey: [...key, path, params],
     queryFn: () => api.get<T>(path as string, params),
     enabled: Boolean(path) && enabled,
+    refetchInterval: live ? LIVE_REFRESH_MS : false,
   });
 }
 

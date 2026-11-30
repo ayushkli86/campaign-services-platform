@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { dateText, label } from "../lib/format";
@@ -12,7 +13,7 @@ export default function ClientNotifications() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
   const notifications = useApiQuery<AppNotification[]>(
-    ["client", "notifications"], "/client/notifications", { unread_only: unreadOnly },
+    ["client", "notifications"], "/client/notifications", { unread_only: unreadOnly }, true, true,
   );
   const markRead = useApiMutation<{ is_read: boolean }, number>(
     (id) => api.post(`/client/notifications/${id}/read`),
@@ -53,6 +54,11 @@ export default function ClientNotifications() {
                 </div>
                 <h2 className="mt-3 font-display font-bold">{item.title}</h2>
                 {item.body && <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{item.body}</p>}
+                {item.request_id && (
+                  <Link className="mt-2 inline-block text-sm font-semibold text-brand-600" to={`/client/projects/${item.request_id}`}>
+                    View request →
+                  </Link>
+                )}
                 {!item.is_read && (
                   <button className="cs-btn-ghost mt-2" type="button" onClick={() => markRead.mutate(item.id)}>Mark as read</button>
                 )}

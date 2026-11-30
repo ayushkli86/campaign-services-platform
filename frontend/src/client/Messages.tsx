@@ -22,6 +22,7 @@ export default function ClientMessages() {
     "/client/messages",
     requestId ? { request_id: requestId } : undefined,
     Boolean(requestId),
+    true,
   );
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { body: "" } });
   const send = useApiMutation<Message, Values>(

@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 from app.audit import record
 from app.catalog import REQUEST_STATUSES, canonical_status, queue_key_for
 from app.db import get_db
-from app.models import (Attachment, Invoice, Notification, Payment, ServiceRequest,
-                        SMSCampaign, User, UserProfile)
+from app.models import (Attachment, AuditLog, Invoice, Notification, Payment,
+                        ServiceRequest, SMSCampaign, User, UserProfile)
 from app.request_engine import queue_keys
 from app.schemas import AccountIn
 from app.security import current_user, hash_password, require_roles
@@ -143,6 +143,38 @@ def client_project(request_id: int, db: Session = Depends(get_db), user: User = 
     if not r or r.client_id != user.id:
         raise HTTPException(404, "Project not found")
     return {**_project_out(r, queue_keys(db)), "request_data": r.request_data}
+
+
+@router.get("/client/requests/{request_id}/status-history")
+def client_status_history(request_id: int, db: Session = Depends(get_db),
+                          user: User = Depends(current_user)):
+    """Client-facing status timeline from the same audit trail admins use."""
+    req = db.get(ServiceRequest, request_id)
+    if not req or req.client_id != user.id:
+        raise HTTPException(404, "Project not found")
+    labels = {item["key"]: item["label"] for item in REQUEST_STATUSES}
+    rows = db.scalars(select(AuditLog).where(
+        AuditLog.entity_type == "service_request",
+        AuditLog.entity_id == request_id,
+        AuditLog.action == "status_changed",
+    ).order_by(AuditLog.created_at.desc()).limit(100)).all()
+    history = []
+    for row in rows:
+        previous = canonical_status(row.previous_value or "")
+        current = canonical_status(row.new_value or "")
+        if not previous and not current:
+            continue
+        actor = db.get(User, row.actor_id)
+        history.append({
+            "id": row.id,
+            "previous_status": previous or None,
+            "status": current or None,
+            "previous_label": labels.get(previous, previous) or None,
+            "label": labels.get(current, current) or None,
+            "changed_at": row.created_at,
+            "changed_by": actor.name if actor else None,
+        })
+    return history
 
 
 @router.post("/admin/requests/{request_id}/notes")

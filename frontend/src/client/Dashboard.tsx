@@ -6,10 +6,12 @@ import { DataTable, EmptyState, PageHeader, StatCard, StatusBadge } from "../com
 import { dateText, money } from "../lib/format";
 
 export default function ClientDashboard() {
-  const projects = useApiQuery<Project[]>(["client", "projects"], "/client/projects");
-  const quotations = useApiQuery<Quotation[]>(["client", "quotations"], "/client/quotations");
-  const invoices = useApiQuery<Invoice[]>(["client", "invoices"], "/client/invoices");
-  const notifications = useApiQuery<AppNotification[]>(["client", "notifications"], "/client/notifications", { unread_only: true });
+  const projects = useApiQuery<Project[]>(["client", "projects"], "/client/projects", undefined, true, true);
+  const quotations = useApiQuery<Quotation[]>(["client", "quotations"], "/client/quotations", undefined, true, true);
+  const invoices = useApiQuery<Invoice[]>(["client", "invoices"], "/client/invoices", undefined, true, true);
+  const notifications = useApiQuery<AppNotification[]>(
+    ["client", "notifications"], "/client/notifications", { unread_only: true }, true, true,
+  );
 
   return (
     <>
@@ -81,6 +83,31 @@ export default function ClientDashboard() {
                     )}
                   </QueryPanel>
                   <Link to="/client/invoices" className="mt-3 inline-block text-sm font-semibold text-brand-600">View invoices →</Link>
+                </section>
+                <section className="cs-panel p-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display font-bold">Recent updates</h2>
+                    <Link to="/client/notifications" className="text-sm font-semibold text-brand-600">All</Link>
+                  </div>
+                  <QueryPanel query={notifications} empty={<EmptyState title="No unread updates" description="New status changes and messages will appear here." />}>
+                    {(notes) => notes.length === 0 ? (
+                      <EmptyState title="No unread updates" description="New status changes and messages will appear here." />
+                    ) : (
+                      <div className="mt-3 grid gap-2">
+                        {notes.slice(0, 4).map((note) => (
+                          <div key={note.id} className="rounded border border-line px-3 py-2 text-sm">
+                            <p className="font-medium">{note.title}</p>
+                            <p className="text-xs text-muted">{dateText(note.created_at)}</p>
+                            {note.request_id && (
+                              <Link className="mt-1 inline-block text-xs font-semibold text-brand-600" to={`/client/projects/${note.request_id}`}>
+                                View request →
+                              </Link>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </QueryPanel>
                 </section>
               </div>
             </div>

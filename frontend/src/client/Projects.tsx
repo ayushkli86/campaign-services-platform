@@ -6,20 +6,23 @@ import { z } from "zod";
 import { api, downloadAttachment, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { bytes, dateText, label, money, REQUEST_STATUSES } from "../lib/format";
-import type { Attachment, Message, Project, Quotation, SmsEstimate } from "../lib/types";
+import type { Attachment, Message, Project, Quotation, SmsEstimate, StatusHistoryEntry } from "../lib/types";
 import { validateFiles } from "../lib/files";
 import { AttachmentPreview } from "../components/AttachmentPreview";
 import { QueryPanel } from "../components/QueryPanel";
 import { SmsEstimatePanel } from "../components/SmsEstimatePanel";
+import { StatusTimeline } from "../components/StatusTimeline";
 import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
 
 export default function ClientProjects() {
   const [status, setStatus] = useState("");
-  const projects = useApiQuery<Project[]>(["client", "projects"], "/client/projects", status ? { status } : undefined);
+  const projects = useApiQuery<Project[]>(
+    ["client", "projects"], "/client/projects", status ? { status } : undefined, true, true,
+  );
   return (
     <>
-      <PageHeader eyebrow="Client portal" title="Projects" description="All service requests and their current status." />
+      <PageHeader eyebrow="Client portal" title="Projects" description="All service requests and their current status. Statuses refresh automatically." />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm text-muted" htmlFor="status-filter">Filter by status</label>
         <select id="status-filter" className="cs-input max-w-52" value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -59,13 +62,16 @@ export function ClientProjectDetail() {
   const toast = useToast();
   const [uploads, setUploads] = useState<File[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const project = useApiQuery<Project>(["client", "projects", id], `/client/projects/${id}`, undefined, Number.isFinite(id));
-  const files = useApiQuery<Attachment[]>(["client", "files", id], "/client/files", { request_id: id }, Number.isFinite(id));
-  const messages = useApiQuery<Message[]>(["client", "messages", id], "/client/messages", { request_id: id }, Number.isFinite(id));
+  const project = useApiQuery<Project>(["client", "projects", id], `/client/projects/${id}`, undefined, Number.isFinite(id), true);
+  const files = useApiQuery<Attachment[]>(["client", "files", id], "/client/files", { request_id: id }, Number.isFinite(id), true);
+  const messages = useApiQuery<Message[]>(["client", "messages", id], "/client/messages", { request_id: id }, Number.isFinite(id), true);
   const revisions = useApiQuery<Array<{ id: number; body: string; resolved: boolean; created_at?: string }>>(
-    ["client", "revisions", id], `/client/requests/${id}/revisions`, undefined, Number.isFinite(id),
+    ["client", "revisions", id], `/client/requests/${id}/revisions`, undefined, Number.isFinite(id), true,
   );
-  const quotations = useApiQuery<Quotation[]>(["client", "quotations"], "/client/quotations");
+  const history = useApiQuery<StatusHistoryEntry[]>(
+    ["client", "status-history", id], `/client/requests/${id}/status-history`, undefined, Number.isFinite(id), true,
+  );
+  const quotations = useApiQuery<Quotation[]>(["client", "quotations"], "/client/quotations", undefined, true, true);
 
   const messageForm = useForm<z.infer<typeof messageSchema>>({ resolver: zodResolver(messageSchema), defaultValues: { body: "" } });
   const revisionForm = useForm<z.infer<typeof revisionSchema>>({ resolver: zodResolver(revisionSchema), defaultValues: { body: "" } });
@@ -114,7 +120,7 @@ export function ClientProjectDetail() {
       <PageHeader
         eyebrow="Client portal"
         title={project.data?.title || `Project #${id}`}
-        description={project.data?.public_id ? `Reference ${project.data.public_id}` : undefined}
+        description={project.data?.public_id ? `Reference ${project.data.public_id} · live status updates` : undefined}
         actions={<Link to="/client/projects" className="cs-btn-secondary">Back to projects</Link>}
       />
       <QueryPanel query={project}>
@@ -145,6 +151,15 @@ export function ClientProjectDetail() {
                     />
                   </div>
                 )}
+              </section>
+
+              <section className="cs-panel" aria-label="Status timeline">
+                <div className="border-b border-line px-5 py-4"><h2 className="font-display font-bold">Status timeline</h2></div>
+                <div className="p-5">
+                  <QueryPanel query={history}>
+                    {(entries) => <StatusTimeline entries={entries} />}
+                  </QueryPanel>
+                </div>
               </section>
 
               <section className="cs-panel">

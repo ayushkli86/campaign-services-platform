@@ -170,6 +170,16 @@ export interface Message {
   created_at?: string;
 }
 
+export interface StatusHistoryEntry {
+  id: number;
+  previous_status: string | null;
+  status: string | null;
+  previous_label: string | null;
+  label: string | null;
+  changed_at?: string;
+  changed_by?: string | null;
+}
+
 export interface AppNotification {
   id: number;
   title: string;
