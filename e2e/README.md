@@ -1,0 +1,37 @@
+# Browser end-to-end tests
+
+These tests exercise the running Docker stack with a real browser. They cover
+hidden admin routing, the Workflows board, operator redirects, client submission
+confirmation, and every public/client/admin page for browser or API errors.
+
+## Run
+
+```bash
+docker compose up --build -d
+./scripts/run_e2e.sh
+```
+
+Install the Python dependencies once:
+
+```bash
+python3 -m pip install -r e2e/requirements.txt
+python3 -m playwright install chromium  # only if no system Chromium is available
+```
+
+The runner uses `/usr/bin/chromium` when present. Set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE` to override it.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `E2E_BASE_URL` | `http://localhost:5173` | Frontend URL |
+| `E2E_API_URL` | `http://localhost:8000/api/v1` | API URL |
+| `E2E_HIDDEN_ADMIN_PATH` | `VITE_ADMIN_PATH` or `/_console/ops-desk` | Hidden admin base compiled into the frontend |
+| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | `.env` values | Administrator login |
+| `E2E_CLIENT_EMAIL` / `E2E_CLIENT_PASSWORD` | generated registration | Reuse a pre-provisioned client instead of registering one |
+| `E2E_CLEANUP` | `1` | Delete temporary client accounts after tests |
+| `E2E_DB_SERVICE` / `E2E_DB_USER` / `E2E_DB_NAME` | `db` / `campaign` / `campaign` | Docker Compose database connection used for cleanup |
+
+Temporary accounts are removed through the Compose database service after each
+test. Set `E2E_CLEANUP=0` only when reusing a pre-provisioned account.

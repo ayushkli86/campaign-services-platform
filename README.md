@@ -84,9 +84,19 @@ docker run --rm -v "$PWD/backend:/src" -w /src campaign-services-platform-backen
 
 The suite covers authentication, role/client isolation, project workflow,
 finance, private files, SMS safety, imports and workflow routing (**39 passed**).
-Browser smoke checks cover the hidden admin entry, Workflows board and client
-submission confirmation. See `DEVELOPMENT_PROGRESS.md` for the latest executed
-results and known gaps.
+
+The committed browser suite runs against the live Docker stack:
+
+```bash
+docker compose up --build -d
+./scripts/run_e2e.sh
+```
+
+It covers hidden admin routing, the Workflows board, operator redirects, client
+submission confirmation, and all 51 public/client/admin pages for browser or
+API errors (**3 passed**). Temporary accounts are cleaned up automatically. See
+`e2e/README.md` for configuration and `DEVELOPMENT_PROGRESS.md` for the latest
+executed results and known gaps.
 
 ## Cloud deployment
 

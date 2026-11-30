@@ -49,8 +49,9 @@ as a finished, fully audited production system.
 
 ## 3. Implemented but not yet fully tested
 
-- Frontend interaction and responsive layouts in a real browser (production
-  build and Vite dev server verified; no automated E2E/Playwright suite yet).
+- Responsive layouts and accessibility in a real browser (production build and
+  Vite dev server verified; the committed E2E suite covers routing and core
+  journeys, not visual/mobile accessibility).
 - Actual cPanel hosting (only a simulated WSGI environment was exercised).
 - Live PostgreSQL migration path (tests use isolated SQLite; Docker uses
   PostgreSQL with `create_all`).
@@ -72,7 +73,7 @@ as a finished, fully audited production system.
 - Database-level append-only enforcement for audit logs (application has no
   delete route; DB triggers/revoked permissions not configured).
 - Structured request-ID logging.
-- Automated frontend tests and browser-based acceptance tests.
+- Visual responsive and accessibility checks at mobile breakpoints.
 - Monitoring/alerting configuration (rate limiting and backup/restore scripts
   now exist and are verified).
 
@@ -139,6 +140,7 @@ Deployment/docs:
 | Playwright hidden-admin smoke | Unauthenticated hidden URL returned to `/login`; login returned to `/_console/ops-desk/dashboard`; sidebar links, in-page admin links and direct deep links stayed under the hidden base; `/admin/reports` and public home still worked. |
 | Playwright workflows smoke | `/_console/ops-desk/workflows` rendered the real API table (HTTP 200) with `routed_queue` values; operator opening `/client/projects/1` landed on `/admin/projects/1`. |
 | Playwright client-portal smoke | A real registered client submitted an advertising request, saw the in-portal confirmation with `REQ-…` reference and `/client/projects/:id` link, and the stored request carried `service_type=advertising`. Verification account and request were removed afterwards. |
+| `./scripts/run_e2e.sh` | **3 passed** in 50.66s; hidden admin routing, Workflows API 200, operator redirects, client portal confirmation and a 51-page crawl produced no browser/API errors. Temporary accounts were removed. |
 | Simulated Passenger WSGI calls | GET `/api/health` 200, GET `/api/v1/public/services` 200 in both mount modes, POST login 401 for bad credentials. |
 | `alembic upgrade head` on fresh SQLite DB | Exit 0; created 24 app tables + `alembic_version`. |
 | `alembic check` after migration | "No new upgrade operations detected." |
@@ -174,7 +176,7 @@ the full suite rerun green.
 6. Add PDF invoice export, expense records and richer date-filtered reports.
 7. Add structured request-ID logging, database-level audit protections and
    monitoring/alerting (rate limiting and backup/restore scripts now exist).
-8. Add frontend E2E tests and browser-level mobile/accessibility checks.
+8. Extend the committed E2E suite with mobile/accessibility checks.
 9. Deploy to a real cPanel account and run the smoke checks in
    `DEPLOY_CPANEL.md`.
 
