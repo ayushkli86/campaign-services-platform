@@ -51,7 +51,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
   const [search, setSearch] = useState("");
   const rows = useApiQuery<Project[]>(
     ["admin", "queue", serviceType, search], `/admin/queues/${serviceType}`,
-    { q: search },
+    { q: search }, true, true,
   );
   const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff", undefined, canManage);
   const [completionTarget, setCompletionTarget] = useState<number | null>(null);

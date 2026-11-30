@@ -34,7 +34,7 @@ export default function SmsQueue() {
   const toast = useToast();
   const [selected, setSelected] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
-  const queue = useApiQuery<SmsCampaign[]>(["admin", "sms", "queue"], "/admin/sms-queue");
+  const queue = useApiQuery<SmsCampaign[]>(["admin", "sms", "queue"], "/admin/sms-queue", undefined, true, true);
   const batches = useApiQuery<SmsCampaign[]>(["admin", "sms", "batches"], "/admin/sms/batches");
   const credits = useApiQuery<SmsProviderStatus>(["admin", "sms", "credits"], "/admin/aakashsms/credits");
   const recipients = useApiQuery<SmsRecipient[]>(

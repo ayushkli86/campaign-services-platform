@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.audit import record
 from app.config import settings
 from app.db import get_db
+from app.events import publish
 from app.models import Attachment, DownloadLog, ServiceRequest, User
 from app.security import current_user, require_roles
 from app.utils import get_or_create_profile, notify, private_filename, validate_filename
@@ -206,6 +207,8 @@ def approve_file(attachment_id: int, db: Session = Depends(get_db),
     record(db, user, "deliverable_approved", "attachment", a.id)
     notify(db, req.client_id, "Deliverable ready for review",
            f"{a.original_name} is ready in your portal.", kind="deliverable", request_id=req.id)
+    publish(db, req, "request.status_updated", user,
+            audiences=("client", "admin"), status=req.status)
     db.commit()
     return _out(a)
 

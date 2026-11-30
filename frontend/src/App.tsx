@@ -5,6 +5,7 @@ import { AdminLayout, ClientLayout, PublicLayout } from "./components/Layouts";
 import { AuthProvider, RequireAuth, useAuth } from "./lib/auth";
 import { HIDDEN_ADMIN_PATH } from "./lib/adminPath";
 import { queryClient } from "./lib/query";
+import { RealtimeSync } from "./lib/realtime";
 
 import Home from "./public/Home";
 import Services, { ServiceDetail } from "./public/Services";
@@ -186,6 +187,7 @@ export default function App() {
       <BrowserRouter>
         <AuthProvider>
           <ToastProvider>
+            <RealtimeSync />
             <AppRoutes />
           </ToastProvider>
         </AuthProvider>

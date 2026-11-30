@@ -16,6 +16,8 @@ from app.sms_estimate import estimate_sms, snapshot
 from app.workflow_states import validate_change
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
+from app.events import event_type_for_status, publish
+from app.events import router as events_router
 from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.workflow import route_request
 
@@ -89,6 +91,7 @@ def create_request(data: RequestIn, db: Session = Depends(get_db), user: User = 
         requested_deadline=data.requested_deadline)
     db.add(req); db.flush()
     route_request(db, req, user)
+    publish(db, req, "request.created", user, audiences=("admin",))
     db.commit(); db.refresh(req)
     return {"id": req.id, "public_id": req.public_id, "status": req.status}
 
@@ -124,6 +127,7 @@ def create_sms_request(data: SMSRequestIn, db: Session = Depends(get_db), user: 
     for number, status in flagged:
         db.add(Message(campaign_id=campaign.id, recipient=number, status=status))
     route_request(db, req, user)
+    publish(db, req, "request.created", user, audiences=("admin",))
     db.commit(); db.refresh(req)
     return {"request_id": req.id, "public_id": req.public_id, "status": "awaiting_review",
             "estimate": saved_estimate, "requested_send_at": data.requested_send_at,
@@ -173,6 +177,8 @@ def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db)
     notify(db, req.client_id, f"Status updated: {next_label}",
            f"{req.public_id} moved from {previous_label} to {next_label}.",
            kind="status", request_id=req.id)
+    publish(db, req, event_type_for_status(target), user,
+            audiences=("client", "admin"), status=target)
     db.commit()
     return {"id":req.id,"status":target}
 
@@ -184,6 +190,7 @@ def assign(request_id: int, data: AssignIn, db: Session = Depends(get_db), user:
     if staff.role not in {"staff","manager","admin"}: raise HTTPException(400, "Assignee must be staff or admin")
     old=req.assigned_to; req.assigned_to=staff.id
     audit(db,user,"assigned","service_request",req.id,old,staff.id)
+    publish(db, req, "request.assigned", user, audiences=("admin",))
     db.commit()
     return {"assigned_to":staff.id}
 
@@ -209,6 +216,8 @@ def quote(request_id: int, data: QuoteIn, db: Session = Depends(get_db), user: U
     if not req: raise HTTPException(404,"Request not found")
     req.quote_amount=data.amount; req.quote_currency=data.currency; req.status="client_review"
     audit(db,user,"quote_created","service_request",req.id,"",f"{data.currency} {data.amount}")
+    publish(db, req, "request.status_updated", user,
+            audiences=("client", "admin"), status=req.status)
     db.commit()
     return {"quote_amount":req.quote_amount,"currency":req.quote_currency}
 
@@ -217,7 +226,9 @@ def accept_quote(request_id:int, db:Session=Depends(get_db), user:User=Depends(c
     req=db.get(ServiceRequest,request_id)
     if not req or req.client_id != user.id: raise HTTPException(404,"Request not found")
     if canonical_status(req.status) != "client_review": raise HTTPException(409,"No quote awaiting approval")
-    req.client_approved_quote=True; req.status="working"; db.commit()
+    req.client_approved_quote=True; req.status="working"
+    publish(db, req, "request.status_updated", user, audiences=("admin",), status=req.status)
+    db.commit()
     return {"status":"working"}
 
 @app.get("/api/v1/admin/sms-queue")
@@ -297,5 +308,6 @@ async def credits(user:User=Depends(require_roles("admin"))):
 # Feature routers. Registered last so the safety-critical routes above remain
 # the canonical handlers for client submission and SMS execution.
 for _router in (auth_ext.router, content.router, finance.router, messaging.router,
-                files.router, sms_ext.router, imports.router, workflows.router, admin.router):
+                files.router, sms_ext.router, imports.router, workflows.router,
+                admin.router, events_router):
     app.include_router(_router)

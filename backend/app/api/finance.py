@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import record
 from app.db import get_db
+from app.events import publish
 from app.models import (Invoice, InvoiceItem, Payment, Quotation, QuotationItem,
                         Refund, ServiceRequest, User)
 from app.schemas import (InvoiceIn, PaymentIn, QuotationIn, RefundIn)
@@ -62,6 +63,8 @@ def create_quotation(data: QuotationIn, db: Session = Depends(get_db),
     record(db, user, "quotation_created", "quotation", q.id, req.status, "client_review")
     notify(db, req.client_id, "Quotation ready", f"Quotation {q.public_id} is awaiting your approval.",
            kind="quotation", request_id=req.id)
+    publish(db, req, "request.status_updated", user,
+            audiences=("client", "admin"), status=req.status)
     db.commit()
     db.refresh(q)
     return _quotation_out(q)
@@ -98,6 +101,7 @@ def accept_quotation(quotation_id: int, db: Session = Depends(get_db), user: Use
     record(db, user, "quotation_accepted", "quotation", q.id, "sent", "accepted")
     notify(db, q.created_by, "Quotation accepted", f"{q.public_id} was accepted by the client.",
            kind="quotation", request_id=req.id)
+    publish(db, req, "request.status_updated", user, audiences=("admin",), status=req.status)
     db.commit()
     return {"status": "accepted", "request_status": "working"}
 
@@ -113,6 +117,7 @@ def reject_quotation(quotation_id: int, db: Session = Depends(get_db), user: Use
     req = db.get(ServiceRequest, q.request_id)
     req.status = "awaiting_quote"
     record(db, user, "quotation_rejected", "quotation", q.id, "sent", "rejected")
+    publish(db, req, "request.status_updated", user, audiences=("admin",), status=req.status)
     db.commit()
     return {"status": "rejected"}
 

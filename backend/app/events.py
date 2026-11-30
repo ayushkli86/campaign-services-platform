@@ -1,0 +1,144 @@
+"""Polling-friendly realtime event feed for shared hosting.
+
+PostgreSQL remains the source of truth: an event row is inserted in the same
+transaction as the business change, so it can only be read after that change
+has committed. The browser keeps a monotonic cursor and asks for newer rows.
+This gives every authorized dashboard the same update without WebSockets,
+Redis or an in-memory connection manager.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.catalog import canonical_status
+from app.db import get_db
+from app.models import RealtimeEvent, ServiceRequest, User
+from app.security import current_user
+
+router = APIRouter(prefix="/api/v1")
+
+EVENT_TYPES = frozenset(
+    {
+        "request.created",
+        "request.assigned",
+        "request.status_updated",
+        "request.completed",
+        "request.cancelled",
+        "request.revision_requested",
+    }
+)
+
+
+def event_type_for_status(status: str) -> str:
+    """Map a stored status to the event type clients should receive."""
+    target = canonical_status(status)
+    if target == "finished":
+        return "request.completed"
+    if target == "cancelled":
+        return "request.cancelled"
+    if target == "revision_requested":
+        return "request.revision_requested"
+    return "request.status_updated"
+
+
+def publish(
+    db: Session,
+    request: ServiceRequest,
+    event_type: str,
+    actor: User | None = None,
+    *,
+    audiences: tuple[str, ...] = ("admin",),
+    status: str | None = None,
+) -> int:
+    """Stage event rows for the request. Caller must commit afterwards.
+
+    The request version is bumped here so every published change carries a
+    monotonically increasing version. Only an allowlisted payload is stored:
+    never file paths, signed URLs, tokens, notes or recipient lists.
+    """
+    if event_type not in EVENT_TYPES:
+        raise ValueError(f"Unsupported realtime event type: {event_type}")
+    if request.id is None:
+        raise ValueError("Cannot publish an event for an unflushed request")
+
+    request.version = (request.version or 0) + 1
+    event_id = uuid.uuid4().hex
+    current_status = canonical_status(status or request.status)
+    payload = {
+        "request_id": request.id,
+        "public_id": request.public_id,
+        "title": request.title,
+        "service_type": request.service_type,
+        "status": current_status,
+        "version": request.version,
+    }
+    if actor is not None:
+        payload["actor"] = actor.name
+
+    for audience in audiences:
+        if audience not in {"admin", "client"}:
+            raise ValueError(f"Unsupported audience: {audience}")
+        db.add(
+            RealtimeEvent(
+                event_id=event_id,
+                type=event_type,
+                request_id=request.id,
+                request_version=request.version,
+                audience=audience,
+                client_id=request.client_id if audience == "client" else None,
+                # Staff only see events for work assigned to them. Stored at
+                # publish time so later reassignment cannot leak old events.
+                assigned_to=request.assigned_to if audience == "admin" else None,
+                actor_id=actor.id if actor is not None else None,
+                payload=payload,
+            )
+        )
+    return request.version
+
+
+@router.get("/events/cursor")
+def event_cursor(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Latest event id, used to start polling without replaying history."""
+    return {"cursor": db.scalar(select(func.max(RealtimeEvent.id))) or 0}
+
+
+@router.get("/events")
+def list_events(
+    after: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """Return events newer than ``after`` that this user is allowed to see."""
+    query = select(RealtimeEvent).where(RealtimeEvent.id > after)
+    if user.role == "client":
+        query = query.where(
+            RealtimeEvent.audience == "client", RealtimeEvent.client_id == user.id
+        )
+    else:
+        query = query.where(RealtimeEvent.audience == "admin")
+        if user.role == "staff":
+            query = query.where(RealtimeEvent.assigned_to == user.id)
+
+    rows = db.scalars(query.order_by(RealtimeEvent.id.asc()).limit(limit)).all()
+    return {
+        "events": [
+            {
+                "id": row.id,
+                "event_id": row.event_id,
+                "type": row.type,
+                "request_id": row.request_id,
+                "version": row.request_version,
+                "actor_id": row.actor_id,
+                "payload": row.payload,
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ],
+        "cursor": rows[-1].id if rows else after,
+    }

@@ -164,3 +164,69 @@ POST /api/v1/auth/login                (SCRIPT_NAME=/api) -> 401 for bad credent
 ```
 
 See `DEVELOPMENT_PROGRESS.md` for the full test record and remaining gaps.
+
+## 7. Live dashboard updates (polling event feed)
+
+The portal updates request lists, counters and statuses without a manual
+refresh. This is implemented as a server-side event feed rather than
+WebSockets because the cPanel Python app runs under Passenger/WSGI, which
+cannot hold a WebSocket connection.
+
+Backend:
+
+- Every committed request mutation writes `realtime_events` rows in the same
+  transaction (see `backend/app/events.py`). Each event has an id, a request
+  version and an allowlisted payload — no file paths, notes, tokens or
+  recipient lists.
+- `GET /api/v1/events/cursor` returns the current head so a newly opened tab
+  does not replay history.
+- `GET /api/v1/events?after=<id>&limit=<n>` returns only authorized events:
+  clients see rows for their own requests, admins/managers see all rows, and
+  staff see only work assigned to them.
+- A new Alembic revision adds the table and the `service_requests.version`
+  column. No existing records are changed or deleted.
+
+Frontend:
+
+- `frontend/src/lib/realtime.ts` runs one authenticated poller for the whole
+  app (mounted once in `App.tsx`). On each event it invalidates the React Query
+  caches and shows a toast, without reloading the page.
+- Polling uses exponential backoff up to 30 seconds, pauses while the tab is
+  hidden, and re-reads authoritative data when the tab becomes visible again.
+- A 401 from the feed clears the local token and ends the authenticated
+  session; route guards redirect to login.
+- Admin overview, queue and project views also keep a 15-second safety poll so
+  a missed event recovers on its own.
+
+Configuration:
+
+- Optional frontend build variable `VITE_REALTIME_POLL_MS` (default `3000`).
+  Set it before `npm run build` to change the poll interval.
+
+Production deployment (after pushing to `main`):
+
+```bash
+# One time: replace the old frontend-only deploy script.
+cp /home/communi/csp-source/scripts/deploy-cpanel.sh /home/communi/deploy-cpanel.sh
+chmod +x /home/communi/deploy-cpanel.sh
+
+# Every release:
+/home/communi/deploy-cpanel.sh
+```
+
+The script pulls the repo, copies the built frontend, copies only the backend
+`app/` and `migrations/` source, applies `alembic upgrade head`, and leaves the
+live `passenger_wsgi.py`, `.env` and `uploads/` untouched. **Click RESTART in
+cPanel → Setup Python App after running it** so Python picks up the new code.
+
+Verification:
+
+```bash
+curl -s 'https://communicationportal.top/api/health'
+curl -s 'https://communicationportal.top/api/v1/events/cursor' \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Limitations: updates arrive within roughly one poll interval rather than
+instantly; a very long browser outage is recovered by the visibility refresh
+and the safety polls. Multi-worker Redis fan-out is not used on this host.

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.audit import record
 from app.catalog import canonical_status
 from app.db import get_db
+from app.events import publish
 from app.models import Notification, ProjectMessage, ServiceRequest, User
 from app.schemas import ProjectMessageIn, RevisionIn
 from app.security import current_user, require_roles
@@ -149,6 +150,7 @@ def request_revision(request_id: int, data: RevisionIn, db: Session = Depends(ge
     record(db, user, "revision_requested", "service_request", req.id)
     for who in db.scalars(select(User).where(User.role.in_(["admin", "super_admin", "manager"]))).all():
         notify(db, who.id, "Revision requested", data.body[:200], kind="revision", request_id=req.id)
+    publish(db, req, "request.revision_requested", user, audiences=("admin",), status=req.status)
     db.commit()
     return {"id": r.id, "request_status": "revision_requested"}
 
@@ -175,6 +177,8 @@ def resolve_revision(revision_id: int, db: Session = Depends(get_db),
     record(db, user, "revision_resolved", "service_request", req.id)
     notify(db, req.client_id, "Revision noted", "Your revision request has been acknowledged.",
            kind="revision", request_id=req.id)
+    publish(db, req, "request.status_updated", user,
+            audiences=("client", "admin"), status=req.status)
     db.commit()
     return {"resolved": True}
 

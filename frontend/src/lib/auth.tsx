@@ -37,6 +37,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh().finally(() => setReady(true));
   }, [refresh]);
 
+  // The background sync poller signals an expired session. Drop local auth
+  // state without reloading the page; route guards handle the redirect.
+  useEffect(() => {
+    const onExpired = () => {
+      clearToken();
+      setUser(null);
+      qc.clear();
+    };
+    window.addEventListener("auth:expired", onExpired);
+    return () => window.removeEventListener("auth:expired", onExpired);
+  }, [qc]);
+
   const login = useCallback(
     async (email: string, password: string) => {
       const result = await api.post<LoginResponse>("/auth/login", { email, password });

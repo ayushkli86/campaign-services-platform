@@ -18,7 +18,7 @@ export default function AdminProjects() {
   const [search, setSearch] = useState("");
   const projects = useApiQuery<Project[]>(
     ["admin", "projects", serviceType, status, search], "/admin/projects",
-    { service_type: serviceType, status, ...(search ? { q: search } : {}) },
+    { service_type: serviceType, status, ...(search ? { q: search } : {}) }, true, true,
   );
   return (
     <>
@@ -76,7 +76,7 @@ export function AdminProjectDetail() {
   const [upload, setUpload] = useState<File | null>(null);
   const [kind, setKind] = useState<"draft" | "deliverable">("draft");
 
-  const project = useApiQuery<Project>(["admin", "projects", id], `/admin/projects/${id}`, undefined, Number.isFinite(id));
+  const project = useApiQuery<Project>(["admin", "projects", id], `/admin/projects/${id}`, undefined, Number.isFinite(id), true);
   const files = useApiQuery<Attachment[]>(["admin", "files", id], "/admin/files", { request_id: id }, Number.isFinite(id));
   const messages = useApiQuery<Message[]>(["admin", "messages", id], "/admin/messages", { request_id: id }, Number.isFinite(id));
   const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff", undefined, canManage);

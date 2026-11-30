@@ -8,7 +8,7 @@ import { DataTable, EmptyState, PageHeader, StatCard, StatusBadge } from "../com
 
 export default function AdminDashboard() {
   const [period, setPeriod] = useState("30d");
-  const overview = useApiQuery<AdminOverview>(["admin", "overview", period], "/admin/overview", { period });
+  const overview = useApiQuery<AdminOverview>(["admin", "overview", period], "/admin/overview", { period }, true, true);
 
   return (
     <>

@@ -33,6 +33,9 @@ class ServiceRequest(Base):
     requested_deadline: Mapped[str | None] = mapped_column(String(40), nullable=True)
     request_data: Mapped[dict] = mapped_column(JSON, default=dict)
     internal_notes: Mapped[str] = mapped_column(Text, default="")
+    # Incremented once per published realtime event. Clients discard events
+    # older than the version they already rendered.
+    version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -92,6 +95,30 @@ class AuditLog(Base):
     new_value: Mapped[str] = mapped_column(Text, default="")
     result: Mapped[str] = mapped_column(String(30), default="success")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class RealtimeEvent(Base):
+    """An authorized change notification, persisted with the business change.
+
+    Rows are written in the same transaction as the request mutation and are
+    only visible after commit. The browser polls by monotonic ``id`` cursor,
+    so no in-memory connection manager or Redis is required on shared hosting.
+    One logical event may produce two rows (client and admin audiences); they
+    share ``event_id`` and are filtered by role at read time.
+    """
+
+    __tablename__ = "realtime_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    type: Mapped[str] = mapped_column(String(60), index=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("service_requests.id"), index=True)
+    request_version: Mapped[int] = mapped_column(Integer, default=0)
+    audience: Mapped[str] = mapped_column(String(10), index=True)
+    client_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    assigned_to: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    actor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
 
 class UserProfile(Base):

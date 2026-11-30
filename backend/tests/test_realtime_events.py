@@ -1,0 +1,146 @@
+"""Polling event feed: authorization, versions and deduplication."""
+
+from conftest import auth, login, make_user, register
+
+
+SENSITIVE_KEYS = {"description", "request_data", "internal_notes", "storage_path", "token", "recipients"}
+
+
+def _create(client, token, title="Live update test request"):
+    response = client.post(
+        "/api/v1/client/requests",
+        headers=auth(token),
+        json={"service_type": "video_editing", "title": title,
+              "description": "Requirements that must never appear in an event.",
+              "request_data": {"secret": "do-not-publish"}, "requested_deadline": ""},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _events(client, token, after=0):
+    response = client.get("/api/v1/events", headers=auth(token), params={"after": after})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _cursor(client, token):
+    response = client.get("/api/v1/events/cursor", headers=auth(token))
+    assert response.status_code == 200, response.text
+    return response.json()["cursor"]
+
+
+def test_created_event_reaches_admin_but_not_client(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventowner")
+    client_token = login(client, email, password)
+
+    admin_before = _cursor(client, admin_token)
+    client_before = _cursor(client, client_token)
+    created = _create(client, client_token)
+
+    admin_events = [e for e in _events(client, admin_token, admin_before)["events"]
+                    if e["request_id"] == created["id"]]
+    assert len(admin_events) == 1
+    assert admin_events[0]["type"] == "request.created"
+    assert admin_events[0]["payload"]["public_id"] == created["public_id"]
+
+    client_events = [e for e in _events(client, client_token, client_before)["events"]
+                     if e["request_id"] == created["id"]]
+    assert client_events == []
+
+
+def test_status_update_publishes_to_both_audiences_with_version(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventstatus")
+    client_token = login(client, email, password)
+
+    created = _create(client, client_token)
+    admin_before = _cursor(client, admin_token)
+    client_before = _cursor(client, client_token)
+
+    response = client.post(
+        f"/api/v1/admin/requests/{created['id']}/status",
+        headers=auth(admin_token), json={"status": "working", "note": "internal only"},
+    )
+    assert response.status_code == 200, response.text
+
+    for token, after in ((admin_token, admin_before), (client_token, client_before)):
+        matches = [e for e in _events(client, token, after)["events"]
+                   if e["request_id"] == created["id"]]
+        assert len(matches) == 1
+        event = matches[0]
+        assert event["type"] == "request.status_updated"
+        assert event["payload"]["status"] == "working"
+        assert event["version"] == 2  # create bumped to 1, status change to 2
+        assert not SENSITIVE_KEYS & event["payload"].keys()
+        assert "internal only" not in str(event["payload"])
+
+
+def test_client_isolation_and_staff_assignment_scope(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    owner_email, owner_password = register(client, "eventowner2")
+    owner_token = login(client, owner_email, owner_password)
+    other_email, other_password = register(client, "eventother2")
+    other_token = login(client, other_email, other_password)
+    _, assignee_email, assignee_password = make_user("staff")
+    assignee_token = login(client, assignee_email, assignee_password)
+    _, outsider_email, outsider_password = make_user("staff")
+    outsider_token = login(client, outsider_email, outsider_password)
+
+    created = _create(client, owner_token)
+    owner_before = _cursor(client, owner_token)
+    other_before = _cursor(client, other_token)
+    assignee_before = _cursor(client, assignee_token)
+    outsider_before = _cursor(client, outsider_token)
+
+    staff_id = client.get("/api/v1/admin/queues/video", headers=auth(admin_token)).json()
+    user_id = client.get("/api/v1/auth/me", headers=auth(assignee_token)).json()["id"]
+    response = client.post(
+        f"/api/v1/admin/requests/{created['id']}/assign",
+        headers=auth(admin_token), json={"staff_id": user_id},
+    )
+    assert response.status_code == 200, response.text
+    assert staff_id is not None
+
+    assigned = [e for e in _events(client, assignee_token, assignee_before)["events"]
+                if e["request_id"] == created["id"]]
+    assert [e["type"] for e in assigned] == ["request.assigned"]
+
+    assert [e for e in _events(client, outsider_token, outsider_before)["events"]
+            if e["request_id"] == created["id"]] == []
+    assert [e for e in _events(client, other_token, other_before)["events"]
+            if e["request_id"] == created["id"]] == []
+    assert [e for e in _events(client, owner_token, owner_before)["events"]
+            if e["request_id"] == created["id"]] == []
+
+
+def test_cursor_pagination_and_duplicate_prevention(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventcursor")
+    client_token = login(client, email, password)
+
+    before = _cursor(client, admin_token)
+    request_ids = [_create(client, client_token, f"Cursor request {i}")["id"] for i in range(3)]
+
+    first = _events(client, admin_token, before)
+    assert first["cursor"] >= before
+    assert all(e["id"] > before for e in first["events"])
+    assert len({e["id"] for e in first["events"]}) == len(first["events"])
+
+    # Polling again with the returned cursor never replays the same rows.
+    second = _events(client, admin_token, first["cursor"])
+    assert all(e["id"] > first["cursor"] for e in second["events"])
+    assert not {e["id"] for e in first["events"]} & {e["id"] for e in second["events"]}
+    assert {e["request_id"] for e in first["events"]} >= set(request_ids)
+
+
+def test_event_feed_requires_authentication(client):
+    response = client.get("/api/v1/events")
+    assert response.status_code == 401
+    response = client.get("/api/v1/events/cursor")
+    assert response.status_code == 401
