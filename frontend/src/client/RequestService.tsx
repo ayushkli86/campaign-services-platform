@@ -7,10 +7,11 @@ import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { splitRecipients } from "../lib/format";
 import { validateFiles } from "../lib/files";
-import type { ServiceItem, SmsValidation } from "../lib/types";
+import type { ServiceItem, SmsEstimate, SmsValidation } from "../lib/types";
 import { useToast } from "../components/Toast";
 import { QueryPanel } from "../components/QueryPanel";
-import { EmptyState, Field, PageHeader, StatCard } from "../components/ui";
+import { SmsEstimatePanel } from "../components/SmsEstimatePanel";
+import { EmptyState, Field, PageHeader } from "../components/ui";
 
 type RecipientImport = {
   recipients: string[];
@@ -23,24 +24,48 @@ type RecipientImport = {
   total_rows: number;
   error: string | null;
 };
-type CreatedRequest = { id: number; public_id: string; status: string };
+type CreatedRequest = { id: number; public_id: string; status: string; estimate?: SmsEstimate; requested_send_at?: string | null };
 type UploadedFile = { id: number; original_name: string; size: number; version: number };
 
 // Clients stay in their own portal after submitting. The confirmation shows
 // the real reference and a link to live status instead of an admin redirect.
-function SubmissionConfirmation({ requestId, publicId, note }: { requestId: number; publicId: string; note: string }) {
+function SubmissionConfirmation({
+  requestId,
+  publicId,
+  note,
+  estimate,
+  requestedSendAt,
+}: {
+  requestId: number;
+  publicId: string;
+  note: string;
+  estimate?: SmsEstimate;
+  requestedSendAt?: string | null;
+}) {
   return (
-    <section className="cs-panel mt-5 border-emerald-200 bg-emerald-50/60 p-6" aria-label="Submission confirmation">
-      <h2 className="font-display font-bold">Request {publicId} submitted</h2>
-      <p className="mt-2 text-sm text-muted">
-        It has been routed to the operations team for review. {note} Track progress from your portal —
-        you will not be taken to the admin panel.
-      </p>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Link className="cs-btn-secondary" to={`/client/projects/${requestId}`}>View request status</Link>
-        <span className="text-xs text-muted">Submitted for review · nothing sent or published automatically</span>
-      </div>
-    </section>
+    <>
+      <section className="cs-panel mt-5 border-emerald-200 bg-emerald-50/60 p-6" aria-label="Submission confirmation">
+        <h2 className="font-display font-bold">Request {publicId} submitted</h2>
+        <p className="mt-2 text-sm text-muted">
+          It has been routed to the operations team for review. {note} Track progress from your portal —
+          you will not be taken to the admin panel.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Link className="cs-btn-secondary" to={`/client/projects/${requestId}`}>View request status</Link>
+          <span className="text-xs text-muted">Submitted for review · nothing sent or published automatically</span>
+        </div>
+      </section>
+      {estimate && (
+        <div className="mt-5">
+          <SmsEstimatePanel
+            estimate={estimate}
+            requestedSendAt={requestedSendAt}
+            title="Submitted SMS estimate"
+            note="Saved with this request at submission. It is an estimate, not an accepted quotation or a charge."
+          />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -64,6 +89,7 @@ const smsSchema = z.object({
       "Use one phone number per line or comma. Numbers must contain 8-19 digits.",
     ),
   requested_deadline: z.string().optional(),
+  requested_send_at: z.string().optional(),
 });
 type SmsValues = z.infer<typeof smsSchema>;
 
@@ -182,10 +208,18 @@ function SmsRequest() {
   const toast = useToast();
   const [validation, setValidation] = useState<SmsValidation | null>(null);
   const [importResult, setImportResult] = useState<RecipientImport | null>(null);
-  const [submitted, setSubmitted] = useState<{ request_id: number; public_id: string } | null>(null);
+  const [submitted, setSubmitted] = useState<{
+    request_id: number;
+    public_id: string;
+    estimate: SmsEstimate;
+    requested_send_at: string | null;
+  } | null>(null);
   const form = useForm<SmsValues>({
     resolver: zodResolver(smsSchema),
-    defaultValues: { title: "", description: "", message_text: "", recipients_text: "", requested_deadline: "" },
+    defaultValues: {
+      title: "", description: "", message_text: "", recipients_text: "",
+      requested_deadline: "", requested_send_at: "",
+    },
   });
   const importRecipients = useApiMutation<RecipientImport, File>(
     (file) => {
@@ -220,7 +254,14 @@ function SmsRequest() {
     },
   );
   const mutation = useApiMutation<
-    { request_id: number; public_id: string; status: string; message: string },
+    {
+      request_id: number;
+      public_id: string;
+      status: string;
+      message: string;
+      estimate: SmsEstimate;
+      requested_send_at: string | null;
+    },
     SmsValues
   >(
     (values) =>
@@ -230,13 +271,19 @@ function SmsRequest() {
         message_text: values.message_text,
         recipients: splitRecipients(values.recipients_text),
         requested_deadline: values.requested_deadline || null,
+        requested_send_at: values.requested_send_at || null,
       }),
     {
       invalidate: [["client", "projects"], ["client", "dashboard"]],
       onSuccess: (result) => {
         setValidation(null);
         setImportResult(null);
-        setSubmitted({ request_id: result.request_id, public_id: result.public_id });
+        setSubmitted({
+          request_id: result.request_id,
+          public_id: result.public_id,
+          estimate: result.estimate,
+          requested_send_at: result.requested_send_at,
+        });
         toast.push(`${result.message} No SMS has been sent.`);
         form.reset();
       },
@@ -257,6 +304,13 @@ function SmsRequest() {
           </Field>
           <Field label="Requested deadline" error={form.formState.errors.requested_deadline?.message}>
             <input className="cs-input" type="date" {...form.register("requested_deadline")} />
+          </Field>
+          <Field
+            label="Requested send time"
+            error={form.formState.errors.requested_send_at?.message}
+            hint="Optional. Approval is still required; submission never sends."
+          >
+            <input className="cs-input" type="datetime-local" {...form.register("requested_send_at")} />
           </Field>
         </div>
         <Field label="Description (optional)" error={form.formState.errors.description?.message}>
@@ -325,17 +379,19 @@ function SmsRequest() {
         </div>
       </div>
       {validation && (
-        <div className="cs-panel p-5">
-          <h2 className="font-display font-bold">Validation result</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Valid recipients" value={validation.valid_count} />
-            <StatCard label="Invalid recipients" value={validation.invalid_count} />
-            <StatCard label="Duplicates" value={validation.duplicate_count} />
-            <StatCard label="Estimated credits" value={validation.estimated_credits} hint={`${validation.encoding}, ${validation.segments} segment(s)`} />
-          </div>
-          {validation.invalid.length > 0 && <p className="mt-4 text-sm text-danger">Invalid: {validation.invalid.join(", ")}</p>}
-          {validation.duplicates.length > 0 && <p className="mt-2 text-sm text-muted">Duplicates: {validation.duplicates.join(", ")}</p>}
-          <p className="mt-4 text-xs text-muted">Estimates come from the server validator. No SMS has been sent.</p>
+        <div className="space-y-3">
+          <SmsEstimatePanel
+            estimate={validation}
+            requestedSendAt={form.watch("requested_send_at")}
+            title="Validation result"
+            note="Estimates come from the server validator. No SMS has been sent."
+          />
+          {(validation.invalid.length > 0 || validation.duplicates.length > 0) && (
+            <div className="cs-panel p-5 text-sm">
+              {validation.invalid.length > 0 && <p className="text-danger">Invalid: {validation.invalid.join(", ")}</p>}
+              {validation.duplicates.length > 0 && <p className="mt-2 text-muted">Duplicates: {validation.duplicates.join(", ")}</p>}
+            </div>
+          )}
         </div>
       )}
     </form>
@@ -344,6 +400,8 @@ function SmsRequest() {
         requestId={submitted.request_id}
         publicId={submitted.public_id}
         note="An administrator must review and explicitly approve any sending."
+        estimate={submitted.estimate}
+        requestedSendAt={submitted.requested_send_at}
       />
     )}
     </>

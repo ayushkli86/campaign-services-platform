@@ -4,9 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
-import { dateText, label, safeJson } from "../lib/format";
+import { dateText, label, money, safeJson } from "../lib/format";
 import type { SmsCampaign, SmsProviderStatus, SmsRecipient } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
+import { SmsEstimatePanel } from "../components/SmsEstimatePanel";
 import { ConfirmDialog, DataTable, EmptyState, Field, PageHeader, StatCard, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
 
@@ -39,6 +40,8 @@ export default function SmsQueue() {
   const recipients = useApiQuery<SmsRecipient[]>(
     ["admin", "sms", "recipients", selected], "/admin/sms-campaigns/" + selected + "/recipients", undefined, selected !== null,
   );
+  const selectedCampaign = batches.data?.find((row) => row.id === selected)
+    || queue.data?.find((row) => row.id === selected);
   const form = useForm<ReconcileValues>({
     resolver: zodResolver(reconcileSchema),
     defaultValues: { status: "delivery_confirmed", resultsText: "[]" },
@@ -132,6 +135,16 @@ export default function SmsQueue() {
                 { key: "count", header: "Recipients", cell: (row) => row.recipient_count },
                 { key: "accepted", header: "Accepted", cell: (row) => row.accepted_count ?? "—" },
                 { key: "invalid", header: "Invalid", cell: (row) => row.invalid_count ?? "—" },
+                {
+                  key: "estimate",
+                  header: "Estimate",
+                  cell: (row) => row.estimate ? (
+                    <span>
+                      <strong>{money(row.estimate.total_npr, row.estimate.currency)}</strong>
+                      <span className="block text-xs text-muted">{row.estimate.estimated_credits} SMS credit(s)</span>
+                    </span>
+                  ) : "—",
+                },
                 { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
                 {
                   key: "actions",
@@ -169,6 +182,16 @@ export default function SmsQueue() {
             <h2 className="font-display font-bold">Recipients · campaign #{selected}</h2>
             <button className="text-sm text-muted" type="button" onClick={() => setSelected(null)}>Close</button>
           </div>
+          {selectedCampaign?.estimate && (
+            <div className="mb-5">
+              <SmsEstimatePanel
+                estimate={selectedCampaign.estimate}
+                requestedSendAt={selectedCampaign.requested_send_at}
+                title="Submitted SMS estimate"
+                note="Snapshot from the client submission. It is not an accepted quotation or a charge."
+              />
+            </div>
+          )}
           <QueryPanel query={recipients} empty={<EmptyState title="No recipient records" description="Recipient status records will appear after campaign processing." />}>
             {(rows) => (
               <DataTable

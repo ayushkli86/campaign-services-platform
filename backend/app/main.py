@@ -12,6 +12,7 @@ from app.aakashsms import AakashSMS
 from app.config import settings
 from app.catalog import QUEUE_KEYS, REQUEST_STATUSES, SERVICE_QUEUES, canonical_status, queue_key_for
 from app.request_engine import classify, new_request_id, queue_keys, queue_label, route_key_for
+from app.sms_estimate import estimate_sms, snapshot
 from app.workflow_states import validate_change
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
@@ -95,10 +96,13 @@ def create_request(data: RequestIn, db: Session = Depends(get_db), user: User = 
 def create_sms_request(data: SMSRequestIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     # This only creates a request. It never sends SMS.
     classify(db, "bulk_sms")
+    estimate = estimate_sms(db, data.message_text, data.recipients)
+    saved_estimate = snapshot(estimate)
     req = ServiceRequest(public_id=new_request_id(db, "bulk_sms"),
         client_id=user.id, service_type="bulk_sms", title=data.title,
         description=data.description, requested_deadline=data.requested_deadline,
-        request_data={"message_text": data.message_text, "recipient_count": len(data.recipients)})
+        request_data={"message_text": data.message_text, "recipient_count": len(data.recipients),
+                      "sms_estimate": saved_estimate, "requested_send_at": data.requested_send_at})
     db.add(req); db.flush()
     # Normalize once at submission so recipients, per-recipient tracking and
     # later reconciliation all use the same canonical numbers.
@@ -122,6 +126,7 @@ def create_sms_request(data: SMSRequestIn, db: Session = Depends(get_db), user: 
     route_request(db, req, user)
     db.commit(); db.refresh(req)
     return {"request_id": req.id, "public_id": req.public_id, "status": "awaiting_review",
+            "estimate": saved_estimate, "requested_send_at": data.requested_send_at,
             "message": "Request submitted for administrator review. No SMS has been sent."}
 
 @app.get("/api/v1/client/requests")
@@ -216,9 +221,12 @@ def sms_queue(db:Session=Depends(get_db), user:User=Depends(require_roles("admin
                        "ready_to_send", "submitting", "submitted", "paused",
                        "partially_delivered", "delivery_failed", "unknown"]
     rows=db.scalars(select(SMSCampaign).where(SMSCampaign.status.in_(active_statuses))).all()
-    return [{"id":c.id,"request_id":c.request_id,"message_text":c.message_text,
-             "recipient_count":len(c.recipients),"status":c.status,"accepted_count":c.accepted_count,
-             "invalid_count":c.invalid_count} for c in rows]
+    return [{"id":c.id,"request_id":c.request_id,"public_id":c.request.public_id if c.request else None,
+             "message_text":c.message_text,"recipient_count":len(c.recipients),"status":c.status,
+             "accepted_count":c.accepted_count,"invalid_count":c.invalid_count,
+             "estimate":(c.request.request_data or {}).get("sms_estimate") if c.request else None,
+             "requested_send_at":(c.request.request_data or {}).get("requested_send_at") if c.request else None}
+            for c in rows]
 
 @app.post("/api/v1/admin/sms-campaigns/{campaign_id}/approve")
 def approve_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(require_roles("admin"))):

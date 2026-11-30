@@ -6,10 +6,11 @@ import { z } from "zod";
 import { api, downloadAttachment, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { bytes, dateText, label, money, REQUEST_STATUSES } from "../lib/format";
-import type { Attachment, Message, Project, Quotation } from "../lib/types";
+import type { Attachment, Message, Project, Quotation, SmsEstimate } from "../lib/types";
 import { validateFiles } from "../lib/files";
 import { AttachmentPreview } from "../components/AttachmentPreview";
 import { QueryPanel } from "../components/QueryPanel";
+import { SmsEstimatePanel } from "../components/SmsEstimatePanel";
 import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
 
@@ -133,6 +134,16 @@ export function ClientProjectDetail() {
                     <summary className="cursor-pointer text-sm font-semibold text-brand-600">Submitted details</summary>
                     <pre className="mt-2 overflow-auto rounded bg-slate-50 p-3 text-xs">{JSON.stringify(data.request_data, null, 2)}</pre>
                   </details>
+                )}
+                {data.service_type === "bulk_sms" && data.request_data && "sms_estimate" in data.request_data && (
+                  <div className="mt-5">
+                    <SmsEstimatePanel
+                      estimate={data.request_data.sms_estimate as SmsEstimate}
+                      requestedSendAt={data.request_data.requested_send_at as string | null | undefined}
+                      title="Submitted SMS estimate"
+                      note="Saved with this request when it was submitted. A formal quotation is still required."
+                    />
+                  </div>
                 )}
               </section>
 

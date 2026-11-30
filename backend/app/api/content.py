@@ -12,6 +12,7 @@ from app.models import (Announcement, PortfolioItem, ServiceCategory,
                         SystemSetting, User)
 from app.schemas import AnnouncementIn, PortfolioIn, ServiceCategoryIn, SettingIn
 from app.security import require_roles
+from app.sms_estimate import validate_setting
 
 router = APIRouter(prefix="/api/v1")
 MANAGE = ("admin", "super_admin", "manager")
@@ -189,6 +190,10 @@ def admin_settings(db: Session = Depends(get_db), user: User = Depends(require_r
 def update_settings(items: list[SettingIn], db: Session = Depends(get_db),
                     user: User = Depends(require_roles("admin", "super_admin"))):
     for item in items:
+        try:
+            validate_setting(item.key, item.value)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         row = db.scalar(select(SystemSetting).where(SystemSetting.key == item.key))
         if row:
             row.value, row.updated_by = item.value, user.id

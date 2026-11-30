@@ -7,7 +7,8 @@ from app.audit import record
 from app.db import get_db
 from app.models import Message, SMSCampaign, ServiceRequest, User
 from app.security import current_user, require_roles
-from app.utils import normalize_nepali_phone, notify, sms_encoding
+from app.sms_estimate import estimate_sms
+from app.utils import normalize_nepali_phone, notify
 
 router = APIRouter(prefix="/api/v1")
 MANAGE = ("admin", "super_admin", "manager")
@@ -33,28 +34,14 @@ def _campaign_out(c):
             "message_text": c.message_text, "status": c.status,
             "recipient_count": len(c.recipients), "accepted_count": c.accepted_count,
             "invalid_count": c.invalid_count, "provider_response": c.provider_response,
-            "execution_started_at": c.execution_started_at, "created_at": c.created_at}
+            "execution_started_at": c.execution_started_at, "created_at": c.created_at,
+            "estimate": (req.request_data or {}).get("sms_estimate"),
+            "requested_send_at": (req.request_data or {}).get("requested_send_at")}
 
 
 @router.post("/client/sms/validate")
-def validate_sms(data: dict, user: User = Depends(current_user)):
-    recipients = data.get("recipients") or []
-    text = data.get("message_text") or ""
-    encoding, segments, credits = sms_encoding(text)
-    valid, invalid, duplicates, seen = [], [], [], set()
-    for raw in recipients:
-        number = normalize_nepali_phone(str(raw))
-        if not number:
-            invalid.append(str(raw))
-        elif number in seen:
-            duplicates.append(number)
-        else:
-            seen.add(number)
-            valid.append(number)
-    return {"encoding": encoding, "segments": segments, "credits_per_recipient": credits,
-            "estimated_credits": credits * len(valid), "valid_count": len(valid),
-            "invalid_count": len(invalid), "duplicate_count": len(duplicates),
-            "valid": valid, "invalid": invalid, "duplicates": duplicates}
+def validate_sms(data: dict, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return estimate_sms(db, data.get("message_text") or "", data.get("recipients") or [])
 
 
 def _recipient_rows(db, campaign_id):

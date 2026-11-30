@@ -180,14 +180,34 @@ export interface AppNotification {
   created_at?: string;
 }
 
-export interface SmsValidation {
+export interface SmsEstimate {
+  currency: string;
   encoding: string;
+  characters: number;
+  letters: number;
+  words: number;
+  nepali_words: number;
+  units: number;
+  single_sms_units: number;
+  consecutive_sms_units: number;
   segments: number;
   credits_per_recipient: number;
-  estimated_credits: number;
   valid_count: number;
   invalid_count: number;
   duplicate_count: number;
+  estimated_credits: number;
+  rate_npr: number;
+  service_fee_npr: number;
+  tax_percent: number;
+  subtotal_npr: number;
+  tax_npr: number;
+  total_npr: number;
+  send_rate_per_minute: number;
+  seconds_per_sms: number;
+  estimated_minutes: number;
+}
+
+export interface SmsValidation extends SmsEstimate {
   valid: string[];
   invalid: string[];
   duplicates: string[];
@@ -206,6 +226,8 @@ export interface SmsCampaign {
   provider_response?: unknown;
   execution_started_at?: string | null;
   created_at?: string;
+  estimate?: SmsEstimate | null;
+  requested_send_at?: string | null;
 }
 
 export interface SmsRecipient {

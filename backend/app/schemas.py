@@ -38,6 +38,7 @@ class SMSRequestIn(BaseModel):
     message_text: str = Field(min_length=1, max_length=5000)
     recipients: list[str] = Field(min_length=1, max_length=10000)
     requested_deadline: str | None = None
+    requested_send_at: str | None = None
 
 class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=5000)

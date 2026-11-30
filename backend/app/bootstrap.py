@@ -23,6 +23,10 @@ DEFAULT_SETTINGS = {
     "business_address": "",
     "currency": "NPR",
     "timezone": "Asia/Kathmandu",
+    "sms_rate_npr": "1",
+    "sms_service_fee_npr": "0",
+    "sms_tax_percent": "0",
+    "sms_send_rate_per_minute": "100",
 }
 
 

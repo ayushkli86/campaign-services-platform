@@ -32,9 +32,18 @@ def current_user(token: str = Depends(oauth), db: Session = Depends(get_db)) -> 
         raise HTTPException(401, "Invalid or expired authentication")
     return user
 
+OPERATIONAL_ROLES = {"admin", "manager", "staff"}
+
+
 def require_roles(*roles):
     def dependency(user: User = Depends(current_user)):
-        if user.role not in roles:
+        # A super_admin inherits every operational role. The modular APIs list
+        # it explicitly; older routes did not, which locked the seeded admin
+        # out of its own queues and audit trail.
+        allowed = set(roles)
+        if user.role == "super_admin" and allowed & OPERATIONAL_ROLES:
+            allowed.add("super_admin")
+        if user.role not in allowed:
             raise HTTPException(403, "Insufficient permissions")
         return user
     return dependency
