@@ -89,7 +89,7 @@ function signedUrl(url: string): string {
 export async function downloadAttachment(id: number): Promise<void> {
   const link = await api.get<{ url: string; filename: string; expires_in: number }>(`/files/${id}/url`);
   const response = await fetch(signedUrl(link.url), { headers: { Authorization: `Bearer ${token()}` } });
-  if (!response.ok) throw new ApiError(response.status, `Could not download ${link.filename}`);
+  if (!response.ok) throw new ApiError(response.status, `Download failed for ${link.filename}. Refresh the page and try again.`);
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

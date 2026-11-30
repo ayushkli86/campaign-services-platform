@@ -19,7 +19,7 @@ export default function AdminMessages() {
   const projects = useApiQuery<Project[]>(["admin", "projects"], "/admin/projects");
   const messages = useApiQuery<Message[]>(
     ["admin", "messages", requestId], "/admin/messages",
-    requestId ? { request_id: requestId } : undefined, Boolean(requestId),
+    requestId ? { request_id: requestId } : undefined, Boolean(requestId), true,
   );
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { body: "", is_internal: false } });
   const send = useApiMutation<Message, Values>(

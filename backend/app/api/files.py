@@ -110,8 +110,16 @@ async def staff_upload(request_id: int, kind: str = Query(pattern="^(draft|deliv
                        user: User = Depends(require_roles(*MANAGE))):
     req = _staff_request(db, request_id, user)
     a = await _save(db, upload, req.id, user, kind)
-    notify(db, req.client_id, "New file shared", f"{a.original_name} was added to {req.public_id}",
-           kind="file", request_id=req.id)
+    if kind == "deliverable":
+        notify(db, req.client_id, "New file ready to download",
+               f"{a.original_name} was added to {req.public_id}. Open the project to download it.",
+               kind="deliverable", request_id=req.id)
+    else:
+        notify(db, req.client_id, "New file shared",
+               f"{a.original_name} was added to {req.public_id}",
+               kind="file", request_id=req.id)
+    publish(db, req, "file.ready", user, audiences=("client", "admin"),
+            extra={"filename": a.original_name, "file_kind": kind})
     record(db, user, "file_uploaded", "attachment", a.id, "", kind)
     db.commit()
     db.refresh(a)
@@ -205,10 +213,11 @@ def approve_file(attachment_id: int, db: Session = Depends(get_db),
     req = db.get(ServiceRequest, a.request_id)
     req.status = "client_review"
     record(db, user, "deliverable_approved", "attachment", a.id)
-    notify(db, req.client_id, "Deliverable ready for review",
-           f"{a.original_name} is ready in your portal.", kind="deliverable", request_id=req.id)
-    publish(db, req, "request.status_updated", user,
-            audiences=("client", "admin"), status=req.status)
+    notify(db, req.client_id, "Deliverable ready to download",
+           f"{a.original_name} is ready. Open the project to download it.",
+           kind="deliverable", request_id=req.id)
+    publish(db, req, "file.ready", user, audiences=("client", "admin"),
+            extra={"filename": a.original_name, "file_kind": "deliverable"})
     db.commit()
     return _out(a)
 

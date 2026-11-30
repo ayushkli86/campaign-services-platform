@@ -54,14 +54,18 @@ def client_messages(request_id: int | None = None, db: Session = Depends(get_db)
 def client_send_message(data: ProjectMessageIn, db: Session = Depends(get_db),
                         user: User = Depends(current_user)):
     _assert_client_request(db, data.request_id, user.id)
-    m = ProjectMessage(request_id=data.request_id, sender_id=user.id, body=data.body, is_internal=False)
+    req = db.get(ServiceRequest, data.request_id)
+    m = ProjectMessage(request_id=req.id, sender_id=user.id, body=data.body, is_internal=False)
     db.add(m)
     db.flush()
     recipients = db.scalars(select(User).where(User.role.in_(["admin", "super_admin", "manager"]))).all()
-    assigned = db.get(User, db.get(ServiceRequest, data.request_id).assigned_to) if db.get(ServiceRequest, data.request_id).assigned_to else None
+    assigned = db.get(User, req.assigned_to) if req.assigned_to else None
     for who in recipients + ([assigned] if assigned else []):
         if who:
-            notify(db, who.id, "New client message", data.body[:200], kind="message", request_id=data.request_id)
+            notify(db, who.id, "New client message", data.body[:200], kind="message", request_id=req.id)
+    # Staff see the new message without refreshing; the body stays in private
+    # notifications only and is never copied into a realtime event.
+    publish(db, req, "message.created", user, audiences=("admin",))
     db.commit()
     db.refresh(m)
     return _message_out(m)
@@ -92,6 +96,10 @@ def admin_send_message(data: ProjectMessageIn, db: Session = Depends(get_db),
     if not m.is_internal:
         notify(db, req.client_id, "New message from your project team", data.body[:200],
                kind="message", request_id=req.id)
+    # Both sides refresh their message list from the event; internal notes stay
+    # staff-only and never reach the client audience.
+    publish(db, req, "message.created", user,
+            audiences=("admin",) if m.is_internal else ("client", "admin"))
     record(db, user, "message_sent" if not m.is_internal else "internal_note_added",
            "project_message", m.id)
     db.commit()

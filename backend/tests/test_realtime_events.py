@@ -254,3 +254,116 @@ def test_admin_campaign_approval_publishes_event_and_notifies_client(client):
 
     notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
     assert any(n["title"] == "Campaign approved" for n in notes)
+
+
+def test_deliverable_upload_notifies_client_and_publishes_live_event(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventfile")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+    client_before = _cursor(client, client_token)
+
+    uploaded = client.post(
+        f"/api/v1/admin/files?request_id={created['id']}&kind=deliverable",
+        headers=auth(admin_token),
+        files={"upload": ("final-report.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    events = [e for e in _events(client, client_token, client_before)["events"]
+              if e["request_id"] == created["id"]]
+    assert [e["type"] for e in events] == ["file.ready"]
+    assert events[0]["payload"]["filename"] == "final-report.pdf"
+    assert events[0]["payload"]["file_kind"] == "deliverable"
+    assert not SENSITIVE_KEYS & events[0]["payload"].keys()
+
+    notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
+    assert any(n["title"] == "New file ready to download"
+               and "final-report.pdf" in n["body"]
+               and "download" in n["body"].lower() for n in notes)
+
+
+def test_deliverable_approval_notifies_client_to_download(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventapprove")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+    uploaded = client.post(
+        f"/api/v1/admin/files?request_id={created['id']}&kind=deliverable",
+        headers=auth(admin_token),
+        files={"upload": ("approved.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    before = _cursor(client, client_token)
+
+    approved = client.post(f"/api/v1/admin/files/{uploaded.json()['id']}/approve",
+                           headers=auth(admin_token))
+    assert approved.status_code == 200, approved.text
+
+    events = [e for e in _events(client, client_token, before)["events"]
+              if e["request_id"] == created["id"]]
+    assert [e["type"] for e in events] == ["file.ready"]
+    assert events[0]["payload"]["filename"] == "approved.pdf"
+
+    notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
+    assert any(n["title"] == "Deliverable ready to download"
+               and "download" in n["body"].lower() for n in notes)
+
+
+def test_completion_notice_tells_client_to_download(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventdone")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+
+    finished = client.post(
+        f"/api/v1/admin/requests/{created['id']}/status",
+        headers=auth(admin_token), json={"status": "finished"},
+    )
+    assert finished.status_code == 200, finished.text
+
+    notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
+    completed = [n for n in notes if n["title"] == "Work completed"]
+    assert completed and "download" in completed[0]["body"].lower()
+
+
+def test_client_message_refreshes_admin_without_revealing_body(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventmsgclient")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+    before = _cursor(client, admin_token)
+
+    sent = client.post("/api/v1/client/messages", headers=auth(client_token), json={
+        "request_id": created["id"], "body": "Private client question that must not be published",
+    })
+    assert sent.status_code == 201, sent.text
+
+    events = [e for e in _events(client, admin_token, before)["events"]
+              if e["request_id"] == created["id"]]
+    assert [e["type"] for e in events] == ["message.created"]
+    assert events[0]["payload"]["actor"] == sent.json()["sender"]["name"]
+    assert "Private client question" not in str(events[0]["payload"])
+
+
+def test_admin_message_refreshes_client_without_revealing_body(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventmsgadmin")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+    before = _cursor(client, client_token)
+
+    sent = client.post("/api/v1/admin/messages", headers=auth(admin_token), json={
+        "request_id": created["id"], "body": "Confidential staff reply that must not be published",
+    })
+    assert sent.status_code == 201, sent.text
+
+    events = [e for e in _events(client, client_token, before)["events"]
+              if e["request_id"] == created["id"]]
+    assert [e["type"] for e in events] == ["message.created"]
+    assert "Confidential staff reply" not in str(events[0]["payload"])

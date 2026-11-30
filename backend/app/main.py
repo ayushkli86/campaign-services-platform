@@ -179,7 +179,7 @@ def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db)
            kind="status", request_id=req.id)
     if canonical_status(target) == "finished":
         notify(db, req.client_id, "Work completed",
-               f"{req.public_id} is complete. Your final deliverables are ready in the portal.",
+               f"{req.public_id} is complete. Open the project and click Download to get your final files.",
                kind="completed", request_id=req.id)
     publish(db, req, event_type_for_status(target), user,
             audiences=("client", "admin"), status=target)

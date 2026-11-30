@@ -33,6 +33,8 @@ EVENT_TYPES = frozenset(
         "request.plan_updated",
         "request.finance_updated",
         "campaign.status_updated",
+        "file.ready",
+        "message.created",
     }
 )
 
@@ -58,6 +60,7 @@ def publish(
     audiences: tuple[str, ...] = ("admin",),
     status: str | None = None,
     raw_status: bool = False,
+    extra: dict | None = None,
 ) -> int:
     """Stage event rows for the request. Caller must commit afterwards.
 
@@ -68,6 +71,7 @@ def publish(
     ``status`` is canonicalized by default for request workflow changes. Set
     ``raw_status=True`` for campaign statuses, which use a separate vocabulary
     (e.g. ``approved``) and must not be translated into a request stage.
+    ``extra`` may only carry a filename/file kind for file notifications.
     """
     if event_type not in EVENT_TYPES:
         raise ValueError(f"Unsupported realtime event type: {event_type}")
@@ -87,6 +91,12 @@ def publish(
     }
     if actor is not None:
         payload["actor"] = actor.name
+    # Allowlisted, non-sensitive extras only. Never forward a message body,
+    # note, signed URL or storage path into the event feed.
+    if extra:
+        for key in ("filename", "file_kind"):
+            if key in extra:
+                payload[key] = extra[key]
 
     for audience in audiences:
         if audience not in {"admin", "client"}:

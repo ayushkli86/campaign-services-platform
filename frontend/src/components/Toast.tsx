@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 
 type Tone = "success" | "error" | "info";
-type ToastItem = { id: number; message: string; tone: Tone };
-type ToastContextValue = { push: (message: string, tone?: Tone) => void };
+type ToastDetails = { title?: string; time?: string };
+type ToastItem = { id: number; message: string; tone: Tone } & ToastDetails;
+type ToastContextValue = { push: (message: string, tone?: Tone, details?: ToastDetails) => void };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 let nextId = 1;
@@ -11,9 +12,9 @@ let nextId = 1;
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
 
-  const push = useCallback((message: string, tone: Tone = "success") => {
+  const push = useCallback((message: string, tone: Tone = "success", details: ToastDetails = {}) => {
     const id = nextId++;
-    setItems((current) => [...current, { id, message, tone }]);
+    setItems((current) => [...current, { id, message, tone, ...details }]);
     window.setTimeout(() => setItems((current) => current.filter((item) => item.id !== id)), 5000);
   }, []);
 
@@ -29,7 +30,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div key={item.id} role="status" className="cs-panel flex items-start gap-3 p-3">
               <Icon size={18} className={`mt-0.5 shrink-0 ${accent}`} />
-              <p className="flex-1 text-sm leading-relaxed">{item.message}</p>
+              <div className="flex-1">
+                {item.title && <p className="text-sm font-semibold text-ink">{item.title}</p>}
+                <p className="text-sm leading-relaxed">{item.message}</p>
+                {item.time && <p className="mt-0.5 text-[11px] text-muted">{item.time}</p>}
+              </div>
               <button
                 type="button"
                 aria-label="Dismiss notification"

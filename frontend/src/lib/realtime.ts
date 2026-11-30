@@ -19,6 +19,8 @@ type RealtimePayload = {
   status?: string;
   version?: number;
   actor?: string;
+  filename?: string;
+  file_kind?: string;
 };
 
 type RealtimeEvent = {
@@ -39,30 +41,52 @@ const POLL_MS = Number.isFinite(configured) && configured >= 1000 ? configured :
 const MAX_BACKOFF_MS = 30_000;
 const MAX_SEEN = 1000;
 
-function messageFor(event: RealtimeEvent): string | null {
+type PopupMessage = { title: string; body: string };
+
+/** Titles and bodies built only from the allowlisted event payload. */
+function messageFor(event: RealtimeEvent): PopupMessage | null {
   const p = event.payload || {};
   const ref = p.public_id ? ` ${p.public_id}` : "";
   switch (event.type) {
     case "request.created":
-      return `New request${ref}${p.actor ? ` from ${p.actor}` : ""}.`;
+      return {
+        title: "New request received",
+        body: `A new task has been submitted${p.actor ? ` by ${p.actor}` : ""}${ref}.`,
+      };
     case "request.assigned":
-      return `Request${ref} was assigned.`;
+      return { title: "Request assigned", body: `Request${ref} was assigned${p.actor ? ` to ${p.actor}` : ""}.` };
     case "request.status_updated":
-      return p.status ? `Request${ref} is now ${p.status.replaceAll("_", " ")}.` : `Request${ref} was updated.`;
+      return {
+        title: "Request updated",
+        body: p.status ? `Request${ref} is now ${p.status.replaceAll("_", " ")}.` : `Request${ref} was updated.`,
+      };
     case "request.completed":
-      return `Request${ref} was completed.`;
+      return { title: "Work completed", body: `Request${ref} was completed. Final files are ready to download.` };
     case "request.cancelled":
-      return `Request${ref} was cancelled.`;
+      return { title: "Request cancelled", body: `Request${ref} was cancelled.` };
     case "request.revision_requested":
-      return `Revision requested on request${ref}.`;
+      return { title: "Revision requested", body: `A revision was requested on request${ref}.` };
     case "request.plan_updated":
-      return `Plan updated for request${ref}.`;
+      return { title: "Plan updated", body: `The work plan for request${ref} changed.` };
     case "request.finance_updated":
-      return `Financial update on request${ref}.`;
+      return { title: "Financial update", body: `A quotation, invoice or payment changed on request${ref}.` };
     case "campaign.status_updated":
-      return p.status
-        ? `Campaign for request${ref} is now ${p.status.replaceAll("_", " ")}.`
-        : `Campaign for request${ref} was updated.`;
+      return {
+        title: "Campaign updated",
+        body: p.status
+          ? `Campaign for request${ref} is now ${p.status.replaceAll("_", " ")}.`
+          : `Campaign for request${ref} was updated.`,
+      };
+    case "file.ready":
+      return {
+        title: p.file_kind === "deliverable" ? "Deliverable ready to download" : "New file shared",
+        body: p.filename ? `${p.filename} was added to request${ref}. Open the project to download it.` : `A new file was added to request${ref}.`,
+      };
+    case "message.created":
+      return {
+        title: "New message",
+        body: `A new message was posted on request${ref}. Open Messages to read it.`,
+      };
     default:
       return null;
   }
@@ -108,9 +132,10 @@ export function RealtimeSync() {
 
         // The actor already sees their own change through their mutation.
         if (uid != null && event.actor_id === uid) continue;
-        const message = messageFor(event);
-        if (message) {
-          toastRef.current.push(message, event.type === "request.completed" ? "success" : "info");
+        const popup = messageFor(event);
+        if (popup) {
+          const tone = event.type === "request.completed" || event.type === "file.ready" ? "success" : "info";
+          toastRef.current.push(popup.body, tone, { title: popup.title, time: "Just now" });
         }
       }
     },

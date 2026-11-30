@@ -31,7 +31,8 @@ import {
 import { useAuth } from "../lib/auth";
 import { HIDDEN_ADMIN_PATH } from "../lib/adminPath";
 import { useApiQuery } from "../lib/query";
-import type { PublicSettings, Role } from "../lib/types";
+import { relativeTime } from "../lib/format";
+import type { AppNotification, PublicSettings, Role } from "../lib/types";
 import { LoadingState } from "./ui";
 
 function Brand({ to = "/" }: { to?: string }) {
@@ -210,6 +211,75 @@ const adminNav: NavItem[] = [
   { to: "/admin/settings/permissions", label: "Permissions", icon: ShieldCheck, roles: ["admin", "super_admin"] },
 ];
 
+/** Bell in the workspace header: unread count plus a detailed popup on click. */
+function NotificationBell({ hrefFor }: { hrefFor: (to: string) => string }) {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const isClient = user?.role === "client";
+  const path = isClient ? "/client/notifications" : "/admin/notifications";
+  const query = useApiQuery<AppNotification[]>(
+    [isClient ? "client" : "admin", "notifications"],
+    path,
+    isClient ? { unread_only: true } : undefined,
+    Boolean(user),
+    true,
+  );
+  const notes = query.data || [];
+  const unread = isClient ? notes.length : notes.filter((note) => !note.is_read).length;
+  const inbox = isClient ? "/client/notifications" : "/admin/notifications";
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={`Notifications, ${unread} unread`}
+        aria-expanded={open}
+        className="relative rounded p-2 text-ink hover:bg-slate-100"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Bell size={20} />
+        {unread > 0 && (
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="cs-panel absolute right-0 top-11 z-50 w-[min(360px,calc(100vw-2rem))] overflow-hidden p-0 shadow-xl">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+            <span className="font-display font-bold">Notifications</span>
+            <span className="text-xs text-muted">{unread} unread</span>
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            {notes.slice(0, 6).map((note) => (
+              <Link
+                key={note.id}
+                to={hrefFor(note.request_id ? `${isClient ? "/client" : "/admin"}/projects/${note.request_id}` : inbox)}
+                onClick={() => setOpen(false)}
+                className={`block border-b border-line px-4 py-3 last:border-b-0 hover:bg-slate-50 ${note.is_read ? "" : "bg-brand-50"}`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-semibold">{note.title}</span>
+                  <span className="shrink-0 text-[11px] text-muted">{relativeTime(note.created_at)}</span>
+                </div>
+                {note.body && <p className="mt-1 line-clamp-2 text-xs text-muted">{note.body}</p>}
+              </Link>
+            ))}
+            {notes.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">You're all caught up.</p>}
+          </div>
+          <Link
+            to={hrefFor(inbox)}
+            onClick={() => setOpen(false)}
+            className="block border-t border-line px-4 py-3 text-center text-sm font-semibold text-brand-600 hover:bg-slate-50"
+          >
+            View all notifications →
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; base?: string }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -309,12 +379,17 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <header className="flex h-14 items-center justify-between border-b border-line bg-white px-4 lg:hidden">
-          <button type="button" aria-label="Open navigation" onClick={() => setOpen(true)} className="text-ink">
-            <Menu size={22} />
-          </button>
-          <span className="text-sm font-semibold">{title}</span>
-          <Link to="/" className="text-xs text-brand-600">Website</Link>
+        <header className="flex h-14 items-center justify-between gap-3 border-b border-line bg-white px-4">
+          <div className="flex items-center gap-3">
+            <button type="button" aria-label="Open navigation" onClick={() => setOpen(true)} className="text-ink lg:hidden">
+              <Menu size={22} />
+            </button>
+            <span className="text-sm font-semibold">{title}</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <NotificationBell hrefFor={hrefFor} />
+            <Link to="/" className="text-xs text-brand-600">Website</Link>
+          </div>
         </header>
         <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-8 sm:py-8">
           <Outlet />
