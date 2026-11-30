@@ -5,7 +5,7 @@ import { z } from "zod";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { dateText, label, safeJson } from "../lib/format";
-import type { SmsCampaign, SmsRecipient } from "../lib/types";
+import type { SmsCampaign, SmsProviderStatus, SmsRecipient } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { ConfirmDialog, DataTable, EmptyState, Field, PageHeader, StatCard, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -35,7 +35,7 @@ export default function SmsQueue() {
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const queue = useApiQuery<SmsCampaign[]>(["admin", "sms", "queue"], "/admin/sms-queue");
   const batches = useApiQuery<SmsCampaign[]>(["admin", "sms", "batches"], "/admin/sms/batches");
-  const credits = useApiQuery<unknown>(["admin", "sms", "credits"], "/admin/aakashsms/credits");
+  const credits = useApiQuery<SmsProviderStatus>(["admin", "sms", "credits"], "/admin/aakashsms/credits");
   const recipients = useApiQuery<SmsRecipient[]>(
     ["admin", "sms", "recipients", selected], "/admin/sms-campaigns/" + selected + "/recipients", undefined, selected !== null,
   );
@@ -105,6 +105,8 @@ export default function SmsQueue() {
           <p className="cs-label">Provider status</p>
           {credits.isPending ? <p className="mt-2 text-sm text-muted">Checking…</p> : credits.isError ? (
             <p className="mt-2 text-sm text-danger">Unavailable: {errorMessage(credits.error)}</p>
+          ) : !credits.data?.enabled ? (
+            <p className="mt-2 text-sm text-muted">Disabled · {credits.data?.message}</p>
           ) : <p className="mt-2 text-sm font-semibold text-brand-600">Connected · credit check succeeded</p>}
           <p className="mt-2 text-xs text-muted">Secrets are configured server-side and are never displayed here.</p>
         </div>

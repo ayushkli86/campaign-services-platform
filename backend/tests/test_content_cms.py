@@ -72,8 +72,13 @@ def test_contact_form_and_settings_are_protected(client):
     assert client.get("/api/v1/public/settings").json()["business_name"] == "Verified Business"
 
 
-def test_sms_credits_require_configured_token(client):
+def test_sms_credits_report_disabled_without_configured_token(client):
     admin_email, admin_password = make_user("admin")[1:]
     token = login(client, admin_email, admin_password)
     response = client.get("/api/v1/admin/aakashsms/credits", headers=auth(token))
-    assert response.status_code == 502
+    assert response.status_code == 200
+    assert response.json() == {
+        "enabled": False,
+        "status": "disabled",
+        "message": "AakashSMS token is not configured; live sending and credit checks are disabled",
+    }

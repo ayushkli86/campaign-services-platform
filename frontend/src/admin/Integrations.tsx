@@ -2,11 +2,11 @@ import { api, errorMessage } from "../lib/api";
 import { useApiQuery } from "../lib/query";
 import { QueryPanel } from "../components/QueryPanel";
 import { PageHeader, StatCard } from "../components/ui";
-import type { PublicSettings } from "../lib/types";
+import type { PublicSettings, SmsProviderStatus } from "../lib/types";
 import { Link } from "react-router-dom";
 
 export default function Integrations() {
-  const credits = useApiQuery<unknown>(["admin", "sms", "credits"], "/admin/aakashsms/credits");
+  const credits = useApiQuery<SmsProviderStatus>(["admin", "sms", "credits"], "/admin/aakashsms/credits");
   const settings = useApiQuery<PublicSettings>(["public", "settings"], "/public/settings");
 
   return (
@@ -19,6 +19,8 @@ export default function Integrations() {
           <div className="mt-5">
             {credits.isPending ? <p className="text-sm text-muted">Checking provider status…</p> : credits.isError ? (
               <p className="text-sm text-danger">Unavailable: {errorMessage(credits.error)}</p>
+            ) : !credits.data?.enabled ? (
+              <p className="text-sm text-muted">Disabled · {credits.data?.message}</p>
             ) : (
               <p className="text-sm font-semibold text-brand-600">Connected · credit check succeeded</p>
             )}

@@ -50,6 +50,12 @@ export interface PublicSettings {
   timezone: string;
 }
 
+export interface SmsProviderStatus {
+  enabled: boolean;
+  status: "connected" | "disabled";
+  message?: string;
+}
+
 export interface Profile {
   id: number;
   name: string;

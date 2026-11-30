@@ -232,8 +232,15 @@ def audit_logs(db:Session=Depends(get_db), user:User=Depends(require_roles("admi
 
 @app.get("/api/v1/admin/aakashsms/credits")
 async def credits(user:User=Depends(require_roles("admin"))):
-    try: return await AakashSMS().credits()
-    except Exception as exc: raise HTTPException(502,"Could not retrieve provider credits; check server configuration and provider status")
+    provider = AakashSMS()
+    if not provider.token:
+        return {"enabled": False, "status": "disabled",
+                "message": "AakashSMS token is not configured; live sending and credit checks are disabled"}
+    try:
+        await provider.credits()
+    except Exception:
+        raise HTTPException(502,"Could not retrieve provider credits; check server configuration and provider status")
+    return {"enabled": True, "status": "connected"}
 
 # Feature routers. Registered last so the safety-critical routes above remain
 # the canonical handlers for client submission and SMS execution.
