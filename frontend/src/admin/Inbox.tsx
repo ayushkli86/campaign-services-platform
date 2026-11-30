@@ -111,7 +111,7 @@ export function AdminRevisions() {
       <PageHeader
         eyebrow="Operations center"
         title="Revision requests"
-        description="Client revision requests awaiting acknowledgement. Resolving returns the project to in-progress and notifies the client."
+        description="Client revision requests awaiting acknowledgement. Resolving returns the project to working and notifies the client."
       />
       <section className="cs-panel">
         <QueryPanel query={query} empty={<EmptyState title="No open revisions" description="Unresolved revision requests will appear here." />}>

@@ -50,17 +50,17 @@ export const SERVICE_TYPES = [
 
 export const REQUEST_STATUSES = [
   "submitted",
+  "queued",
   "under_review",
-  "awaiting_quote",
-  "awaiting_client_approval",
-  "approved",
-  "in_progress",
+  "information_required",
+  "working",
+  "internal_review",
   "client_review",
   "revision_requested",
-  "completed",
+  "on_hold",
+  "finished",
   "rejected",
   "cancelled",
-  "on_hold",
 ] as const;
 
 export function isTruthy(value: unknown): boolean {

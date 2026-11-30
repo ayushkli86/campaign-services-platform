@@ -24,8 +24,8 @@ export default function ClientDashboard() {
           <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StatCard label="Total requests" value={data.length} />
-              <StatCard label="In progress" value={data.filter((item) => ["in_progress", "client_review", "approved"].includes(item.status)).length} />
-              <StatCard label="Completed" value={data.filter((item) => item.status === "completed").length} />
+              <StatCard label="In progress" value={data.filter((item) => ["working", "internal_review", "client_review", "revision_requested", "on_hold"].includes(item.status)).length} />
+              <StatCard label="Completed" value={data.filter((item) => item.status === "finished").length} />
               <QueryPanel query={notifications}>
                 {(notes) => <StatCard label="Unread notifications" value={notes.length} />}
               </QueryPanel>

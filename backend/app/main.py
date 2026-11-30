@@ -6,12 +6,13 @@ from sqlalchemy import select, func
 from app.db import Base, engine, get_db, SessionLocal
 from app.models import User, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
 from app.utils import normalize_nepali_phone
-from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, QuoteIn, SMSRequestIn, MessageIn
+from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, PlanIn, QuoteIn, SMSRequestIn, MessageIn
 from app.security import hash_password, verify_password, create_token, current_user, require_roles
 from app.aakashsms import AakashSMS
 from app.config import settings
-from app.catalog import QUEUE_KEYS, REQUEST_STATUSES, SERVICE_QUEUES, queue_key_for
+from app.catalog import QUEUE_KEYS, REQUEST_STATUSES, SERVICE_QUEUES, canonical_status, queue_key_for
 from app.request_engine import classify, new_request_id, queue_keys, queue_label, route_key_for
+from app.workflow_states import validate_change
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
 from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
@@ -127,7 +128,7 @@ def create_sms_request(data: SMSRequestIn, db: Session = Depends(get_db), user: 
 def my_requests(db: Session = Depends(get_db), user: User = Depends(current_user)):
     rows = db.scalars(select(ServiceRequest).where(ServiceRequest.client_id == user.id).order_by(ServiceRequest.created_at.desc())).all()
     return [{"id":r.id,"public_id":r.public_id,"service_type":r.service_type,"title":r.title,
-             "status":r.status,"created_at":r.created_at} for r in rows]
+             "status":canonical_status(r.status),"created_at":r.created_at} for r in rows]
 
 @app.get("/api/v1/admin/queues/{queue_ref}")
 def admin_queue(queue_ref: str, q: str | None = None, db: Session = Depends(get_db),
@@ -144,7 +145,7 @@ def admin_queue(queue_ref: str, q: str | None = None, db: Session = Depends(get_
     output = [{"id": r.id, "public_id": r.public_id, "client_id": r.client_id,
                "client": names.get(r.client_id), "service_type": r.service_type,
                "queue_key": target, "queue": queue_label(target), "title": r.title,
-               "description": r.description, "status": r.status, "priority": r.priority,
+               "description": r.description, "status": canonical_status(r.status), "priority": r.priority,
                "assigned_to": r.assigned_to, "created_at": r.created_at} for r in rows]
     if q:
         needle = q.strip().lower()
@@ -154,18 +155,15 @@ def admin_queue(queue_ref: str, q: str | None = None, db: Session = Depends(get_
 
 @app.post("/api/v1/admin/requests/{request_id}/status")
 def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager","staff"))):
-    allowed = {"under_review","awaiting_quote","awaiting_client_approval","approved","in_progress","client_review","revision_requested","completed","rejected","cancelled"}
-    if data.status not in allowed: raise HTTPException(400, "Invalid status")
     req = db.get(ServiceRequest, request_id)
     if not req: raise HTTPException(404, "Request not found")
     if user.role == "staff" and req.assigned_to != user.id: raise HTTPException(403, "Not assigned to this request")
-    if data.status == "completed" and user.role not in {"admin","manager"}:
-        raise HTTPException(403, "Only admin or manager can complete projects")
-    old = req.status; req.status = data.status
+    target = validate_change(req.status, data.status, user.role)
+    old = req.status; req.status = target
     if data.note and user.role in {"admin","manager"}: req.internal_notes += "\n" + data.note
-    audit(db,user,"status_changed","service_request",req.id,old,data.status)
+    audit(db,user,"status_changed","service_request",req.id,old,target)
     db.commit()
-    return {"id":req.id,"status":req.status}
+    return {"id":req.id,"status":target}
 
 @app.post("/api/v1/admin/requests/{request_id}/assign")
 def assign(request_id: int, data: AssignIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
@@ -178,11 +176,27 @@ def assign(request_id: int, data: AssignIn, db: Session = Depends(get_db), user:
     db.commit()
     return {"assigned_to":staff.id}
 
+@app.post("/api/v1/admin/requests/{request_id}/plan")
+def plan_request(request_id: int, data: PlanIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
+    """Explicit planning controls; nothing here starts, sends or completes work."""
+    req = db.get(ServiceRequest, request_id)
+    if not req: raise HTTPException(404, "Request not found")
+    if data.priority is not None:
+        if data.priority not in {"low","normal","high","urgent"}:
+            raise HTTPException(400, "Invalid priority")
+        req.priority = data.priority
+    if data.deadline is not None:
+        req.requested_deadline = data.deadline[:40] or None
+    record_plan = f"priority={req.priority}; deadline={req.requested_deadline or '-'}"
+    audit(db,user,"plan_updated","service_request",req.id,"",record_plan)
+    db.commit()
+    return {"priority":req.priority,"deadline":req.requested_deadline}
+
 @app.post("/api/v1/admin/requests/{request_id}/quote")
 def quote(request_id: int, data: QuoteIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
     req=db.get(ServiceRequest,request_id)
     if not req: raise HTTPException(404,"Request not found")
-    req.quote_amount=data.amount; req.quote_currency=data.currency; req.status="awaiting_client_approval"
+    req.quote_amount=data.amount; req.quote_currency=data.currency; req.status="client_review"
     audit(db,user,"quote_created","service_request",req.id,"",f"{data.currency} {data.amount}")
     db.commit()
     return {"quote_amount":req.quote_amount,"currency":req.quote_currency}
@@ -191,9 +205,9 @@ def quote(request_id: int, data: QuoteIn, db: Session = Depends(get_db), user: U
 def accept_quote(request_id:int, db:Session=Depends(get_db), user:User=Depends(current_user)):
     req=db.get(ServiceRequest,request_id)
     if not req or req.client_id != user.id: raise HTTPException(404,"Request not found")
-    if req.status != "awaiting_client_approval": raise HTTPException(409,"No quote awaiting approval")
-    req.client_approved_quote=True; req.status="approved"; db.commit()
-    return {"status":"approved"}
+    if canonical_status(req.status) != "client_review": raise HTTPException(409,"No quote awaiting approval")
+    req.client_approved_quote=True; req.status="working"; db.commit()
+    return {"status":"working"}
 
 @app.get("/api/v1/admin/sms-queue")
 def sms_queue(db:Session=Depends(get_db), user:User=Depends(require_roles("admin","manager"))):

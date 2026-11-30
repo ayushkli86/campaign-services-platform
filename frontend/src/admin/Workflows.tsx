@@ -164,14 +164,14 @@ export default function Workflows() {
                       value={row.status}
                       onChange={(event) => {
                         const next = event.target.value;
-                        if (next === "completed") setCompletionTarget(row);
+                        if (next === "finished") setCompletionTarget(row);
                         else statusMutation.mutate({ id: row.id, status: next });
                       }}
                     >
-                      {REQUEST_STATUSES.filter((item) => item !== "completed" || canManage).map((item) => (
+                      {REQUEST_STATUSES.filter((item) => item !== "finished" || canManage).map((item) => (
                         <option key={item} value={item}>{label(item)}</option>
                       ))}
-                      {!canManage && row.status === "completed" && <option value="completed">Completed</option>}
+                      {!canManage && row.status === "finished" && <option value="finished">Finished</option>}
                     </select>
                   ),
                 },
@@ -191,7 +191,7 @@ export default function Workflows() {
         busy={statusMutation.isPending}
         onClose={() => setCompletionTarget(null)}
         onConfirm={() => {
-          if (completionTarget) statusMutation.mutate({ id: completionTarget.id, status: "completed" });
+          if (completionTarget) statusMutation.mutate({ id: completionTarget.id, status: "finished" });
         }}
       />
     </>

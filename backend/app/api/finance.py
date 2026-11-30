@@ -57,9 +57,9 @@ def create_quotation(data: QuotationIn, db: Session = Depends(get_db),
         db.add(QuotationItem(quotation_id=q.id, description=item.description,
                              quantity=item.quantity, unit_price=item.unit_price,
                              line_total=item.quantity * item.unit_price))
-    req.status = "awaiting_client_approval"
+    req.status = "client_review"
     req.quote_amount, req.quote_currency = total, "NPR"
-    record(db, user, "quotation_created", "quotation", q.id, req.status, "awaiting_client_approval")
+    record(db, user, "quotation_created", "quotation", q.id, req.status, "client_review")
     notify(db, req.client_id, "Quotation ready", f"Quotation {q.public_id} is awaiting your approval.",
            kind="quotation", request_id=req.id)
     db.commit()
@@ -94,12 +94,12 @@ def accept_quotation(quotation_id: int, db: Session = Depends(get_db), user: Use
         raise HTTPException(409, "Quotation is not awaiting a decision")
     q.status, q.decided_at = "accepted", datetime.now(timezone.utc)
     req = db.get(ServiceRequest, q.request_id)
-    req.status, req.client_approved_quote = "approved", True
+    req.status, req.client_approved_quote = "working", True
     record(db, user, "quotation_accepted", "quotation", q.id, "sent", "accepted")
     notify(db, q.created_by, "Quotation accepted", f"{q.public_id} was accepted by the client.",
            kind="quotation", request_id=req.id)
     db.commit()
-    return {"status": "accepted", "request_status": "approved"}
+    return {"status": "accepted", "request_status": "working"}
 
 
 @router.post("/client/quotations/{quotation_id}/reject")

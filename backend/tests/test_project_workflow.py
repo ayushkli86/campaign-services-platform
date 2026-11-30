@@ -82,7 +82,7 @@ def test_full_project_workflow_with_rbac(client):
                             headers=auth(admin_token), json={"status": "completed"})
     assert completed.status_code == 200
     assert client.get(f"/api/v1/client/projects/{request_id}",
-                      headers=auth(client_token)).json()["status"] == "completed"
+                      headers=auth(client_token)).json()["status"] == "finished"
 
     actions = {a["action"] for a in client.get("/api/v1/admin/audit-logs",
                                               headers=auth(admin_token)).json()}

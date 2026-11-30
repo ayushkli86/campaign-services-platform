@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.catalog import queue_key_for
+from app.catalog import canonical_status, queue_key_for
 from app.models import ServiceRequest, User
 from app.request_engine import queue_keys, queue_label
 from app.security import require_roles
@@ -50,7 +50,7 @@ def workflows(
             "service_type": request.service_type,
             "queue_key": key,
             "queue": queue_label(key),
-            "status": request.status,
+            "status": canonical_status(request.status),
             "priority": request.priority,
             "client": client.name if client else None,
             "client_id": request.client_id,

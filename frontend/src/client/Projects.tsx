@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api, downloadAttachment, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
-import { bytes, dateText, label, money } from "../lib/format";
+import { bytes, dateText, label, money, REQUEST_STATUSES } from "../lib/format";
 import type { Attachment, Message, Project, Quotation } from "../lib/types";
 import { validateFiles } from "../lib/files";
 import { AttachmentPreview } from "../components/AttachmentPreview";
@@ -23,7 +23,7 @@ export default function ClientProjects() {
         <label className="text-sm text-muted" htmlFor="status-filter">Filter by status</label>
         <select id="status-filter" className="cs-input max-w-52" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">All statuses</option>
-          {["submitted", "under_review", "awaiting_quote", "awaiting_client_approval", "approved", "in_progress", "client_review", "revision_requested", "completed", "rejected", "cancelled", "on_hold"].map((value) => (
+          {REQUEST_STATUSES.map((value) => (
             <option key={value} value={value}>{label(value)}</option>
           ))}
         </select>

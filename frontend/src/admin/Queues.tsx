@@ -127,14 +127,14 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
                         value={row.status}
                         onChange={(event) => {
                           const next = event.target.value;
-                          if (next === "completed") setCompletionTarget(row.id);
+                          if (next === "finished") setCompletionTarget(row.id);
                           else statusMutation.mutate({ id: row.id, status: next });
                         }}
                       >
-                        {REQUEST_STATUSES.filter((status) => status !== "completed" || canManage).map((status) => (
+                        {REQUEST_STATUSES.filter((status) => status !== "finished" || canManage).map((status) => (
                           <option key={status} value={status}>{label(status)}</option>
                         ))}
-                        {!canManage && row.status === "completed" && <option value="completed">Completed</option>}
+                        {!canManage && row.status === "finished" && <option value="finished">Finished</option>}
                       </select>
                       {canManage && (
                         <select
@@ -187,7 +187,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
         busy={statusMutation.isPending}
         onClose={() => setCompletionTarget(null)}
         onConfirm={() => {
-          if (completionTarget !== null) statusMutation.mutate({ id: completionTarget, status: "completed" });
+          if (completionTarget !== null) statusMutation.mutate({ id: completionTarget, status: "finished" });
         }}
       />
     </>

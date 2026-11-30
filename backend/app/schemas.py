@@ -24,6 +24,10 @@ class StatusIn(BaseModel):
 class AssignIn(BaseModel):
     staff_id: int
 
+class PlanIn(BaseModel):
+    priority: str | None = None
+    deadline: str | None = None
+
 class QuoteIn(BaseModel):
     amount: int = Field(ge=0)
     currency: str = "NPR"

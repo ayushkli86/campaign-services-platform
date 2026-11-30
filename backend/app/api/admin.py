@@ -3,7 +3,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.audit import record
-from app.catalog import queue_key_for
+from app.catalog import REQUEST_STATUSES, canonical_status, queue_key_for
 from app.db import get_db
 from app.models import (Attachment, Invoice, Notification, Payment, ServiceRequest,
                         SMSCampaign, User, UserProfile)
@@ -89,7 +89,7 @@ def _project_out(r, keys=None):
             "service_type": r.service_type,
             "queue_key": (keys or {}).get(r.service_type, queue_key_for(r.service_type)),
             "title": r.title, "description": r.description,
-            "status": r.status, "priority": r.priority, "assigned_to": r.assigned_to,
+            "status": canonical_status(r.status), "priority": r.priority, "assigned_to": r.assigned_to,
             "deadline": r.requested_deadline, "quote_amount": r.quote_amount,
             "currency": r.quote_currency, "created_at": r.created_at, "updated_at": r.updated_at}
 
@@ -165,12 +165,11 @@ def overview(period: str = "30d", start: str | None = None, end: str | None = No
     lo, hi = window_bounds(period, start, end)
     in_window = lambda col: db.scalar(select(func.count()).select_from(ServiceRequest)
                                       .where(col >= lo, col <= hi)) or 0
-    counts = {status: db.scalar(select(func.count()).select_from(ServiceRequest)
-                                .where(ServiceRequest.status == status)) or 0
-              for status in ["submitted", "under_review", "awaiting_quote",
-                             "awaiting_client_approval", "approved", "in_progress",
-                             "client_review", "revision_requested", "completed",
-                             "rejected", "cancelled", "on_hold"]}
+    counts = {item["key"]: 0 for item in REQUEST_STATUSES}
+    for current in db.scalars(select(ServiceRequest.status)).all():
+        key = canonical_status(current)
+        if key in counts:
+            counts[key] += 1
     by_service = {t: db.scalar(select(func.count()).select_from(ServiceRequest)
                                .where(ServiceRequest.service_type == t)) or 0
                   for t in ["bulk_sms", "video_editing", "social_media", "advertising",

@@ -101,6 +101,14 @@ export function AdminProjectDetail() {
       onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
+  const planMutation = useApiMutation<{ priority: string; deadline: string | null }, { priority: string; deadline?: string | null }>(
+    ({ priority, deadline }) => api.post(`/admin/requests/${id}/plan`, { priority, deadline }),
+    {
+      invalidate: [["admin", "projects", id], ["admin", "projects"]],
+      onSuccess: () => toast.push("Priority and deadline updated."),
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
   const quoteMutation = useApiMutation<{ quote_amount: number }, z.infer<typeof quoteSchema>>(
     (values) => api.post(`/admin/requests/${id}/quote`, values),
     {
@@ -178,7 +186,7 @@ export function AdminProjectDetail() {
                     value={data.status}
                     onChange={(event) => {
                       const next = event.target.value;
-                      if (next === "completed") setCompletionOpen(true);
+                      if (next === "finished") setCompletionOpen(true);
                       else statusMutation.mutate({ id, status: next });
                     }}
                   >
@@ -194,6 +202,27 @@ export function AdminProjectDetail() {
                       <option value="">Unassigned</option>
                       {staff.data.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
                     </select>
+                  )}
+                  {canManage && (
+                    <>
+                      <select
+                        className="cs-input max-w-40"
+                        aria-label="Priority"
+                        value={data.priority || "normal"}
+                        onChange={(event) => planMutation.mutate({ priority: event.target.value, deadline: data.deadline || undefined })}
+                      >
+                        {["low", "normal", "high", "urgent"].map((value) => (
+                          <option key={value} value={value}>{label(value)} priority</option>
+                        ))}
+                      </select>
+                      <input
+                        className="cs-input max-w-44"
+                        type="date"
+                        aria-label="Deadline"
+                        value={data.deadline || ""}
+                        onChange={(event) => planMutation.mutate({ priority: data.priority || "normal", deadline: event.target.value || null })}
+                      />
+                    </>
                   )}
                 </div>
                 {data.request_data && Object.keys(data.request_data).length > 0 && (
@@ -309,14 +338,14 @@ export function AdminProjectDetail() {
 
       <ConfirmDialog
         open={completionOpen}
-        title="Complete this project?"
-        description="This marks the request as completed in the database. It does not send a message, publish social content or launch an advertisement."
-        confirmLabel="Mark completed"
-        requireText="COMPLETE"
+        title="Finish this project?"
+        description="This marks the request as finished in the database. It does not send a message, publish social content or launch an advertisement."
+        confirmLabel="Mark finished"
+        requireText="FINISH"
         tone="danger"
         busy={statusMutation.isPending}
         onClose={() => setCompletionOpen(false)}
-        onConfirm={() => statusMutation.mutate({ id, status: "completed" })}
+        onConfirm={() => statusMutation.mutate({ id, status: "finished" })}
       />
       <ConfirmDialog
         open={approveTarget !== null}

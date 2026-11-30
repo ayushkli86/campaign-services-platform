@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import record
+from app.catalog import canonical_status
 from app.db import get_db
 from app.models import Notification, ProjectMessage, ServiceRequest, User
 from app.schemas import ProjectMessageIn, RevisionIn
@@ -170,7 +171,7 @@ def resolve_revision(revision_id: int, db: Session = Depends(get_db),
         raise HTTPException(404, "Revision not found")
     req = _assert_staff_request(db, r.request_id, user)
     r.resolved = True
-    req.status = "in_progress"
+    req.status = "working"
     record(db, user, "revision_resolved", "service_request", req.id)
     notify(db, req.client_id, "Revision noted", "Your revision request has been acknowledged.",
            kind="revision", request_id=req.id)
@@ -202,6 +203,7 @@ def list_all_revisions(
         output.append({
             "id": revision.id, "request_id": revision.request_id,
             "public_id": request.public_id, "title": request.title,
+            "request_status": canonical_status(request.status),
             "body": revision.body, "resolved": revision.resolved,
             "requested_by": requester.name if requester else None,
             "created_at": revision.created_at,

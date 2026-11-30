@@ -53,4 +53,11 @@ def test_admin_queues_workflows_and_projects_can_be_searched(watched_page, confi
     page.get_by_role("link", name=first["public_id"]).wait_for(state="visible", timeout=20_000)
     assert page.get_by_role("link", name=second["public_id"]).count() == 0
 
+    page.get_by_role("link", name=first["public_id"]).click()
+    page.get_by_label("Project status").wait_for(state="visible", timeout=20_000)
+    stages = page.get_by_label("Project status").locator("option").all_text_contents()
+    assert "Finished" in stages and "Completed" not in stages, stages
+    assert page.get_by_label("Priority").is_visible()
+    assert page.get_by_label("Deadline").is_visible()
+
     assert_no_browser_errors(errors)
