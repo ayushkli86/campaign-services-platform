@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.catalog import queue_key_for
 from app.models import ServiceRequest, User
+from app.request_engine import queue_keys, queue_label
 from app.security import require_roles
-from app.workflow import queue_for
 
 router = APIRouter(prefix="/api/v1")
 MANAGE = ("admin", "super_admin", "manager", "staff")
@@ -31,18 +32,22 @@ def workflows(
     if service_type:
         query = query.where(ServiceRequest.service_type == service_type)
     rows = db.scalars(query.order_by(ServiceRequest.created_at.desc()).limit(500)).all()
+    # Queue membership is derived from the live catalog, including for older
+    # requests whose stored label predates the canonical queue names.
+    keys = queue_keys(db)
 
     output = []
     for request in rows:
         client = db.get(User, request.client_id)
         assignee = db.get(User, request.assigned_to) if request.assigned_to else None
-        data = dict(request.request_data or {})
+        key = keys.get(request.service_type, queue_key_for(request.service_type))
         output.append({
             "id": request.id,
             "public_id": request.public_id,
             "title": request.title,
             "service_type": request.service_type,
-            "queue": data.get("routed_queue") or queue_for(request.service_type),
+            "queue_key": key,
+            "queue": queue_label(key),
             "status": request.status,
             "priority": request.priority,
             "client": client.name if client else None,

@@ -1,16 +1,17 @@
-import uuid, os
+import os
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 from app.db import Base, engine, get_db, SessionLocal
-from app.models import User, ServiceCategory, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
+from app.models import User, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
 from app.utils import normalize_nepali_phone
 from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, QuoteIn, SMSRequestIn, MessageIn
 from app.security import hash_password, verify_password, create_token, current_user, require_roles
 from app.aakashsms import AakashSMS
 from app.config import settings
 from app.catalog import REQUEST_STATUSES, SERVICE_QUEUES
+from app.request_engine import classify, new_request_id
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
 from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
@@ -79,11 +80,8 @@ def create_request(data: RequestIn, db: Session = Depends(get_db), user: User = 
         raise HTTPException(400, "Use the dedicated SMS campaign request endpoint for bulk SMS")
     # Service types come from the central catalog. Adding a service is a data
     # change, not a code change; inactive categories cannot accept requests.
-    category = db.scalar(select(ServiceCategory).where(
-        ServiceCategory.type == data.service_type, ServiceCategory.is_active.is_(True)))
-    if not category:
-        raise HTTPException(400, "Unknown or inactive service")
-    req = ServiceRequest(public_id="REQ-" + uuid.uuid4().hex[:10].upper(),
+    classify(db, data.service_type)
+    req = ServiceRequest(public_id=new_request_id(db, data.service_type),
         client_id=user.id, service_type=data.service_type, title=data.title,
         description=data.description, request_data=data.request_data,
         requested_deadline=data.requested_deadline)
@@ -95,7 +93,8 @@ def create_request(data: RequestIn, db: Session = Depends(get_db), user: User = 
 @app.post("/api/v1/client/sms-requests")
 def create_sms_request(data: SMSRequestIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     # This only creates a request. It never sends SMS.
-    req = ServiceRequest(public_id="SMS-" + uuid.uuid4().hex[:10].upper(),
+    classify(db, "bulk_sms")
+    req = ServiceRequest(public_id=new_request_id(db, "bulk_sms"),
         client_id=user.id, service_type="bulk_sms", title=data.title,
         description=data.description, requested_deadline=data.requested_deadline,
         request_data={"message_text": data.message_text, "recipient_count": len(data.recipients)})

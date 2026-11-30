@@ -14,6 +14,7 @@ type WorkflowRow = {
   public_id: string;
   title: string;
   service_type: string;
+  queue_key: string;
   queue: string;
   status: string;
   priority: string;

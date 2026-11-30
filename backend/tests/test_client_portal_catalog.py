@@ -60,4 +60,4 @@ def test_new_catalog_service_accepts_requests_without_code_changes(client):
 
     with TestSession() as db:
         row = db.scalar(select(ServiceRequest).where(ServiceRequest.public_id == response.json()["public_id"]))
-        assert row.request_data["routed_queue"] == "Custom services queue"
+        assert row.request_data["routed_queue"] == "Custom Services Queue"

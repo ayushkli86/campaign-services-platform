@@ -23,7 +23,7 @@ def test_submission_routes_to_service_queue_and_notifies_operator(client):
     created = _create_request(client, token, "photo_editing")
     with TestSession() as db:
         request = db.get(ServiceRequest, created["id"])
-        assert request.request_data["routed_queue"] == "Photo editing queue"
+        assert request.request_data["routed_queue"] == "Photo Editing Queue"
         assert request.request_data["video_type"] == "promo"
 
     admin_token = login(client, admin_email, admin_password)
@@ -33,7 +33,7 @@ def test_submission_routes_to_service_queue_and_notifies_operator(client):
     board = client.get("/api/v1/admin/workflows", headers=auth(admin_token))
     assert board.status_code == 200, board.text
     row = next(r for r in board.json() if r["id"] == created["id"])
-    assert row["queue"] == "Photo editing queue"
+    assert row["queue"] == "Photo Editing Queue"
     assert row["client"] == "Test User"
     assert row["assigned_to"] is None
 
@@ -76,12 +76,12 @@ def test_every_standard_service_type_is_accepted_and_routed(client):
     admin_token = login(client, admin_email, admin_password)
 
     expected = {
-        "video_editing": "Video editing queue",
-        "social_media": "Social media queue",
-        "advertising": "Advertising queue",
-        "photo_editing": "Photo editing queue",
-        "graphic_design": "Graphic design queue",
-        "custom": "Custom services queue",
+        "video_editing": "Video Editing Queue",
+        "social_media": "Social Media Queue",
+        "advertising": "Social Media Queue",
+        "photo_editing": "Photo Editing Queue",
+        "graphic_design": "Design Queue",
+        "custom": "Custom Services Queue",
     }
     created_ids = {}
     for service_type in expected:
@@ -122,5 +122,5 @@ def test_sms_submission_routes_to_review_without_sending(client, monkeypatch):
 
     row = next(r for r in client.get("/api/v1/admin/workflows", headers=auth(admin_token)).json()
                if r["id"] == submitted.json()["request_id"])
-    assert row["queue"] == "Bulk SMS review queue"
+    assert row["queue"] == "SMS Queue"
     assert FakeProvider.calls == []
