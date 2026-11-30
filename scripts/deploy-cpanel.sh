@@ -12,7 +12,7 @@ WEB=/home/communi/public_html
 
 # Prefer the directory the script is running from, then a known folder, then
 # search for a *valid* checkout. A stale .git in .trash must not be selected.
-SOURCE="$(cd "$(dirname "$0")" && pwd)"
+SOURCE="$(cd "$(dirname "$0")" && git rev-parse --show-toplevel 2>/dev/null || pwd)"
 if ! git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   SOURCE=/home/communi/csp-source
 fi
