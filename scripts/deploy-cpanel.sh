@@ -10,13 +10,24 @@ set -e
 APP=/home/communi/backend
 WEB=/home/communi/public_html
 
-# Find the checkout regardless of its folder name (old guides used csp-source).
-SOURCE=/home/communi/csp-source
-if [ ! -d "$SOURCE/.git" ]; then
-  SOURCE=$(find /home/communi -maxdepth 4 -type d -name .git -print -quit 2>/dev/null | xargs -r dirname)
+# Prefer the directory the script is running from, then a known folder, then
+# search for a *valid* checkout. A stale .git in .trash must not be selected.
+SOURCE="$(cd "$(dirname "$0")" && pwd)"
+if ! git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  SOURCE=/home/communi/csp-source
 fi
-if [ -z "$SOURCE" ] || [ ! -d "$SOURCE/.git" ]; then
-  echo "ERROR: no git checkout found under /home/communi. Clone the repo first." >&2
+if ! git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  SOURCE=""
+  for dotgit in $(find /home/communi -maxdepth 4 -name .git -print 2>/dev/null); do
+    candidate=$(dirname "$dotgit")
+    if git -C "$candidate" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      SOURCE="$candidate"
+      break
+    fi
+  done
+fi
+if [ -z "$SOURCE" ]; then
+  echo "ERROR: no valid git checkout found under /home/communi. Clone the repo first." >&2
   exit 1
 fi
 echo "Using checkout: $SOURCE"
