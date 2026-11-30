@@ -7,6 +7,8 @@ import { api, downloadAttachment, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { bytes, dateText, label, money } from "../lib/format";
 import type { Attachment, Message, Project, Quotation } from "../lib/types";
+import { validateFiles } from "../lib/files";
+import { AttachmentPreview } from "../components/AttachmentPreview";
 import { QueryPanel } from "../components/QueryPanel";
 import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -54,7 +56,8 @@ export function ClientProjectDetail() {
   const { id: idParam = "" } = useParams();
   const id = Number(idParam);
   const toast = useToast();
-  const [upload, setUpload] = useState<File | null>(null);
+  const [uploads, setUploads] = useState<File[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const project = useApiQuery<Project>(["client", "projects", id], `/client/projects/${id}`, undefined, Number.isFinite(id));
   const files = useApiQuery<Attachment[]>(["client", "files", id], "/client/files", { request_id: id }, Number.isFinite(id));
   const messages = useApiQuery<Message[]>(["client", "messages", id], "/client/messages", { request_id: id }, Number.isFinite(id));
@@ -82,16 +85,19 @@ export function ClientProjectDetail() {
       onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
-  const uploadFile = useApiMutation<Attachment, void>(
-    () => {
-      if (!upload) return Promise.reject(new Error("Choose a file first"));
+  const uploadFile = useApiMutation<Attachment[], File[]>(
+    (files) => {
       const data = new FormData();
-      data.append("upload", upload);
-      return api.post("/client/files", data, { request_id: id });
+      files.forEach((file) => data.append("uploads", file));
+      return api.post("/client/files/bulk", data, { request_id: id });
     },
     {
-      invalidate: [["client", "files", id]],
-      onSuccess: () => { toast.push("Source file uploaded."); setUpload(null); },
+      invalidate: [["client", "files", id], ["admin", "files"]],
+      onSuccess: (result) => {
+        toast.push(`${result.length} source file(s) uploaded.`);
+        setUploads([]);
+        setUploadError(null);
+      },
       onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
@@ -134,19 +140,37 @@ export function ClientProjectDetail() {
                 <div className="border-b border-line px-5 py-4"><h2 className="font-display font-bold">Files</h2></div>
                 <div className="space-y-4 p-5">
                   <div className="flex flex-wrap items-end gap-3">
-                    <Field label="Upload source file">
-                      <input className="cs-input" type="file" onChange={(event) => setUpload(event.target.files?.[0] || null)} />
+                    <Field label="Upload source files">
+                      <input
+                        className="cs-input"
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.psd,.ai,.mp4,.mov,.webm,.mkv"
+                        onChange={(event) => {
+                          const selected = validateFiles(Array.from(event.target.files || []));
+                          setUploads(selected.valid);
+                          setUploadError(selected.error);
+                        }}
+                      />
                     </Field>
-                    <button className="cs-btn-secondary" type="button" disabled={!upload || uploadFile.isPending} onClick={() => uploadFile.mutate()}>
-                      {uploadFile.isPending ? "Uploading…" : "Upload"}
+                    <button
+                      className="cs-btn-secondary"
+                      type="button"
+                      disabled={uploads.length === 0 || uploadError !== null || uploadFile.isPending}
+                      onClick={() => uploadFile.mutate(uploads)}
+                    >
+                      {uploadFile.isPending ? "Uploading…" : `Upload ${uploads.length || ""} file(s)`}
                     </button>
                   </div>
+                  {uploadError && <p className="text-xs text-danger">{uploadError}</p>}
+                  <p className="text-xs text-muted">Up to 50 files at a time. Invalid files block the whole batch.</p>
                   <QueryPanel query={files} empty={<EmptyState title="No files yet" description="Uploaded files and approved deliverables will appear here." />}>
                     {(rows) => (
                       <DataTable
                         rows={rows}
                         rowKey={(row) => row.id}
                         columns={[
+                          { key: "preview", header: "Preview", cell: (row) => <AttachmentPreview attachment={row} /> },
                           { key: "name", header: "File", cell: (row) => row.original_name },
                           { key: "kind", header: "Kind", cell: (row) => label(row.kind) },
                           { key: "size", header: "Size", cell: (row) => bytes(row.size) },

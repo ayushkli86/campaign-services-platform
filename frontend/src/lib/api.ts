@@ -96,6 +96,15 @@ export async function downloadAttachment(id: number): Promise<void> {
   URL.revokeObjectURL(objectUrl);
 }
 
+/** Fetch a private attachment as an authenticated inline blob for previews. Callers revoke the URL. */
+export async function attachmentPreviewUrl(id: number): Promise<{ url: string; revoke: () => void }> {
+  const link = await api.get<{ url: string; filename: string }>(`/files/${id}/preview`);
+  const response = await fetch(`${API_BASE}${link.url}`, { headers: { Authorization: `Bearer ${token()}` } });
+  if (!response.ok) throw new ApiError(response.status, `Could not preview ${link.filename}`);
+  const url = URL.createObjectURL(await response.blob());
+  return { url, revoke: () => URL.revokeObjectURL(url) };
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "Something went wrong";

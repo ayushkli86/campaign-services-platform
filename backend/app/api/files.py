@@ -54,16 +54,22 @@ def _token(attachment_id: int, user_id: int, expires: int) -> str:
     return hmac.new(settings.secret_key.encode(), message, hashlib.sha256).hexdigest()
 
 
-async def _save(db, upload: UploadFile, request_id: int, user: User, kind: str):
+async def _prepare(upload: UploadFile) -> tuple[str, bytes]:
+    """Validate and read a file before anything is written to storage."""
     try:
         safe_name = validate_filename(upload.filename)
     except ValueError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, f"{upload.filename or 'file'}: {exc}")
     content = await upload.read(settings.max_upload_bytes + 1)
     if len(content) > settings.max_upload_bytes:
-        raise HTTPException(413, "File exceeds the configured size limit")
+        raise HTTPException(413, f"{safe_name}: File exceeds the configured size limit")
     if not content:
-        raise HTTPException(400, "Empty file")
+        raise HTTPException(400, f"{safe_name}: Empty file")
+    return safe_name, content
+
+
+def _store(db, safe_name: str, content: bytes, upload: UploadFile,
+           request_id: int, user: User, kind: str):
     stored = private_filename(safe_name)
     (_storage_dir() / stored).write_bytes(content)
     last = db.scalar(select(Attachment).where(Attachment.request_id == request_id,
@@ -76,6 +82,11 @@ async def _save(db, upload: UploadFile, request_id: int, user: User, kind: str):
     db.add(a)
     db.flush()
     return a
+
+
+async def _save(db, upload: UploadFile, request_id: int, user: User, kind: str):
+    safe_name, content = await _prepare(upload)
+    return _store(db, safe_name, content, upload, request_id, user, kind)
 
 
 @router.post("/client/files", status_code=201)
@@ -130,8 +141,7 @@ def admin_files(request_id: int | None = None, db: Session = Depends(get_db),
     return [_out(a) for a in rows]
 
 
-@router.get("/files/{attachment_id}/url")
-def signed_url(attachment_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def _readable_attachment(db, attachment_id: int, user: User):
     a = db.get(Attachment, attachment_id)
     if not a:
         raise HTTPException(404, "File not found")
@@ -140,35 +150,45 @@ def signed_url(attachment_id: int, db: Session = Depends(get_db), user: User = D
         raise HTTPException(404, "File not found")
     if user.role == "staff" and req.assigned_to != user.id:
         raise HTTPException(404, "File not found")
+    return a
+
+
+@router.get("/files/{attachment_id}/url")
+def signed_url(attachment_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    a = _readable_attachment(db, attachment_id, user)
     expires = int(time.time()) + 600
     sig = _token(a.id, user.id, expires)
     return {"url": f"/api/v1/files/{a.id}/download?expires={expires}&token={sig}",
             "expires_in": 600, "filename": a.original_name}
 
 
+@router.get("/files/{attachment_id}/preview")
+def preview_url(attachment_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Signed, user-bound URL for viewing a private attachment inline."""
+    a = _readable_attachment(db, attachment_id, user)
+    expires = int(time.time()) + 600
+    sig = _token(a.id, user.id, expires)
+    return {"url": f"/api/v1/files/{a.id}/download?expires={expires}&token={sig}&inline=1",
+            "expires_in": 600, "filename": a.original_name, "content_type": a.content_type}
+
+
 @router.get("/files/{attachment_id}/download")
-def download(attachment_id: int, expires: int, token: str, db: Session = Depends(get_db),
-             user: User = Depends(current_user)):
+def download(attachment_id: int, expires: int, token: str, inline: bool = False,
+             db: Session = Depends(get_db), user: User = Depends(current_user)):
     if expires < int(time.time()):
         raise HTTPException(410, "Download link expired")
     expected = _token(attachment_id, user.id, expires)
     if not hmac.compare_digest(expected, token):
         raise HTTPException(403, "Invalid download link")
-    a = db.get(Attachment, attachment_id)
-    if not a:
-        raise HTTPException(404, "File not found")
-    req = db.get(ServiceRequest, a.request_id)
-    if user.role == "client" and req.client_id != user.id:
-        raise HTTPException(404, "File not found")
-    if user.role == "staff" and req.assigned_to != user.id:
-        raise HTTPException(404, "File not found")
+    a = _readable_attachment(db, attachment_id, user)
     path = _storage_dir() / a.storage_name
     if not path.is_file():
         raise HTTPException(404, "Stored file is missing")
     db.add(DownloadLog(attachment_id=a.id, user_id=user.id))
     record(db, user, "file_downloaded", "attachment", a.id)
     db.commit()
-    return FileResponse(path, filename=a.original_name, media_type=a.content_type)
+    return FileResponse(path, filename=a.original_name, media_type=a.content_type,
+                        content_disposition_type="inline" if inline else "attachment")
 
 
 @router.post("/admin/files/{attachment_id}/approve")

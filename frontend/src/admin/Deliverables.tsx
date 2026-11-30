@@ -4,6 +4,7 @@ import { useAuth } from "../lib/auth";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { bytes, dateText, label } from "../lib/format";
 import type { Attachment } from "../lib/types";
+import { AttachmentPreview } from "../components/AttachmentPreview";
 import { QueryPanel } from "../components/QueryPanel";
 import { ConfirmDialog, DataTable, EmptyState, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -48,6 +49,7 @@ export default function AdminDeliverables() {
                 rows={visible}
                 rowKey={(row) => row.id}
                 columns={[
+                  { key: "preview", header: "Preview", cell: (row) => <AttachmentPreview attachment={row} /> },
                   { key: "name", header: "File", cell: (row) => <span className="font-medium">{row.original_name}</span> },
                   { key: "request", header: "Request", cell: (row) => `#${row.request_id}` },
                   { key: "kind", header: "Kind", cell: (row) => label(row.kind) },

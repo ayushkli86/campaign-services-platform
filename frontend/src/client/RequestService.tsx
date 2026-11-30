@@ -6,6 +6,7 @@ import { z } from "zod";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { splitRecipients } from "../lib/format";
+import { validateFiles } from "../lib/files";
 import type { ServiceItem, SmsValidation } from "../lib/types";
 import { useToast } from "../components/Toast";
 import { QueryPanel } from "../components/QueryPanel";
@@ -70,6 +71,7 @@ function StandardRequest({ services, initialService }: { services: ServiceItem[]
   const toast = useToast();
   const [created, setCreated] = useState<CreatedRequest | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const form = useForm<StandardValues>({
     resolver: zodResolver(standardSchema),
     defaultValues: { service_type: initialService, title: "", description: "", requested_deadline: "" },
@@ -84,6 +86,7 @@ function StandardRequest({ services, initialService }: { services: ServiceItem[]
       onSuccess: (result) => {
         setCreated(result);
         setPhotos([]);
+        setPhotoError(null);
         toast.push(`Request ${result.public_id} submitted for review. You can now attach source files.`);
         form.reset();
       },
@@ -101,6 +104,7 @@ function StandardRequest({ services, initialService }: { services: ServiceItem[]
       onSuccess: (result) => {
         toast.push(`${result.length} file(s) uploaded to ${created?.public_id}.`);
         setPhotos([]);
+        setPhotoError(null);
       },
       onError: (error) => toast.push(errorMessage(error), "error"),
     },
@@ -150,13 +154,18 @@ function StandardRequest({ services, initialService }: { services: ServiceItem[]
             type="file"
             multiple
             accept="image/*,.pdf,.doc,.docx,.psd,.ai,.zip,.mp4,.mov,.webm"
-            onChange={(event) => setPhotos(Array.from(event.target.files || []))}
+            onChange={(event) => {
+              const selected = validateFiles(Array.from(event.target.files || []));
+              setPhotos(selected.valid);
+              setPhotoError(selected.error);
+            }}
           />
+          {photoError && <p className="text-xs text-danger">{photoError}</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button
               className="cs-btn-secondary"
               type="button"
-              disabled={photos.length === 0 || photoUpload.isPending}
+              disabled={photos.length === 0 || photoError !== null || photoUpload.isPending}
               onClick={() => photoUpload.mutate(photos)}
             >
               {photoUpload.isPending ? "Uploading…" : `Upload ${photos.length || ""} file(s)`}

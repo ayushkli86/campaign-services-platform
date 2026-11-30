@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import contacts
-from app.api.files import _out, _save
+from app.api.files import _out, _prepare, _store
 from app.audit import record
 from app.config import settings
 from app.db import get_db
@@ -114,9 +114,16 @@ async def bulk_photo_upload(
     if len(uploads) > 50:
         raise HTTPException(400, "A maximum of 50 files can be uploaded at once")
 
-    saved = []
+    # Validate every file first: a bad file in the batch must not leave
+    # partially uploaded bytes in private storage or half a batch in the DB.
+    prepared = []
     for upload in uploads:
-        saved.append(await _save(db, upload, request.id, user, "source"))
+        safe_name, content = await _prepare(upload)
+        prepared.append((upload, safe_name, content))
+    saved = [
+        _store(db, safe_name, content, upload, request.id, user, "source")
+        for upload, safe_name, content in prepared
+    ]
     for who in db.scalars(
         select(User).where(User.role.in_(["admin", "super_admin", "manager"]))
     ).all():

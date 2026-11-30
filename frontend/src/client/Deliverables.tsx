@@ -2,6 +2,7 @@ import { api, downloadAttachment, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { bytes, dateText, label } from "../lib/format";
 import type { Attachment } from "../lib/types";
+import { AttachmentPreview } from "../components/AttachmentPreview";
 import { QueryPanel } from "../components/QueryPanel";
 import { DataTable, EmptyState, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -23,6 +24,7 @@ export default function ClientDeliverables() {
               rows={rows}
               rowKey={(row) => row.id}
               columns={[
+                { key: "preview", header: "Preview", cell: (row) => <AttachmentPreview attachment={row} /> },
                 { key: "name", header: "File", cell: (row) => <span className="font-medium">{row.original_name}</span> },
                 { key: "request", header: "Request ID", cell: (row) => `#${row.request_id}` },
                 { key: "kind", header: "Kind", cell: (row) => label(row.kind) },
