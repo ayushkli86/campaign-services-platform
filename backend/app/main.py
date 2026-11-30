@@ -1,0 +1,242 @@
+import uuid, os
+from fastapi import FastAPI, Depends, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
+from sqlalchemy import select, func
+from app.db import Base, engine, get_db, SessionLocal
+from app.models import User, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
+from app.utils import normalize_nepali_phone
+from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, QuoteIn, SMSRequestIn, MessageIn
+from app.security import hash_password, verify_password, create_token, current_user, require_roles
+from app.aakashsms import AakashSMS
+from app.config import settings
+from app.bootstrap import ensure_defaults
+from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
+from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
+from app.workflow import route_request
+
+# Development convenience only. Production deployments set
+# AUTO_CREATE_TABLES=0 and apply `alembic upgrade head` instead.
+if settings.auto_create_tables:
+    Base.metadata.create_all(bind=engine)
+with SessionLocal() as _bootstrap_db:
+    ensure_defaults(_bootstrap_db)
+
+app = FastAPI(title="Campaign Services Platform API", version="0.1.0")
+app.state.trust_proxy_headers = settings.trust_proxy_headers
+# Order matters: Starlette's last-added middleware is outermost. CORS must wrap
+# the limiter so 429s are readable by the browser, and the security headers
+# must wrap it too so rejected responses still carry them.
+app.add_middleware(RateLimitMiddleware, enabled=settings.rate_limit_enabled)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[x.strip() for x in settings.cors_origins.split(",")],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+def audit(db, actor, action, entity_type, entity_id, old="", new="", result="success"):
+    db.add(AuditLog(actor_id=actor.id, action=action, entity_type=entity_type,
+                    entity_id=entity_id, previous_value=str(old), new_value=str(new), result=result))
+
+@app.get("/health")
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+@app.post("/api/v1/auth/register")
+def register(data: RegisterIn, db: Session = Depends(get_db)):
+    if db.scalar(select(User).where(User.email == data.email.lower())):
+        raise HTTPException(409, "Email already registered")
+    user = User(name=data.name, email=data.email.lower(), password_hash=hash_password(data.password), role="client")
+    db.add(user); db.commit(); db.refresh(user)
+    return {"id": user.id, "email": user.email, "role": user.role}
+
+@app.post("/api/v1/auth/login")
+def login(data: LoginIn, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    if not user or not verify_password(data.password, user.password_hash) or not user.is_active:
+        raise HTTPException(401, "Incorrect email or password")
+    return {"access_token": create_token(user), "token_type": "bearer",
+            "user": {"id": user.id, "name": user.name, "email": user.email, "role": user.role}}
+
+@app.get("/api/v1/auth/me")
+def me(user: User = Depends(current_user)):
+    return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
+
+@app.post("/api/v1/client/requests")
+def create_request(data: RequestIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    allowed = {"video_editing","social_media","advertising","photo_editing","graphic_design","custom"}
+    if data.service_type not in allowed:
+        raise HTTPException(400, "Use the dedicated SMS campaign request endpoint for bulk SMS")
+    req = ServiceRequest(public_id="REQ-" + uuid.uuid4().hex[:10].upper(),
+        client_id=user.id, service_type=data.service_type, title=data.title,
+        description=data.description, request_data=data.request_data,
+        requested_deadline=data.requested_deadline)
+    db.add(req); db.flush()
+    route_request(db, req, user)
+    db.commit(); db.refresh(req)
+    return {"id": req.id, "public_id": req.public_id, "status": req.status}
+
+@app.post("/api/v1/client/sms-requests")
+def create_sms_request(data: SMSRequestIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    # This only creates a request. It never sends SMS.
+    req = ServiceRequest(public_id="SMS-" + uuid.uuid4().hex[:10].upper(),
+        client_id=user.id, service_type="bulk_sms", title=data.title,
+        description=data.description, requested_deadline=data.requested_deadline,
+        request_data={"message_text": data.message_text, "recipient_count": len(data.recipients)})
+    db.add(req); db.flush()
+    # Normalize once at submission so recipients, per-recipient tracking and
+    # later reconciliation all use the same canonical numbers.
+    normalized, flagged = [], []
+    for raw in data.recipients:
+        number = normalize_nepali_phone(str(raw))
+        if not number:
+            flagged.append((str(raw), "invalid"))
+        elif number in normalized:
+            flagged.append((number, "duplicate"))
+        else:
+            normalized.append(number)
+    campaign = SMSCampaign(request_id=req.id, message_text=data.message_text,
+                           recipients=normalized, status="awaiting_review",
+                           accepted_count=len(normalized), invalid_count=len(flagged))
+    db.add(campaign); db.flush()
+    for number in normalized:
+        db.add(Message(campaign_id=campaign.id, recipient=number, status="queued"))
+    for number, status in flagged:
+        db.add(Message(campaign_id=campaign.id, recipient=number, status=status))
+    route_request(db, req, user)
+    db.commit(); db.refresh(req)
+    return {"request_id": req.id, "public_id": req.public_id, "status": "awaiting_review",
+            "message": "Request submitted for administrator review. No SMS has been sent."}
+
+@app.get("/api/v1/client/requests")
+def my_requests(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rows = db.scalars(select(ServiceRequest).where(ServiceRequest.client_id == user.id).order_by(ServiceRequest.created_at.desc())).all()
+    return [{"id":r.id,"public_id":r.public_id,"service_type":r.service_type,"title":r.title,
+             "status":r.status,"created_at":r.created_at} for r in rows]
+
+@app.get("/api/v1/admin/queues/{service_type}")
+def admin_queue(service_type: str, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager","staff"))):
+    query = select(ServiceRequest).where(ServiceRequest.service_type == service_type).order_by(ServiceRequest.created_at.asc())
+    if user.role == "staff":
+        query = query.where(ServiceRequest.assigned_to == user.id)
+    rows = db.scalars(query).all()
+    return [{"id":r.id,"public_id":r.public_id,"client_id":r.client_id,"title":r.title,
+             "description":r.description,"status":r.status,"priority":r.priority,
+             "assigned_to":r.assigned_to,"created_at":r.created_at} for r in rows]
+
+@app.post("/api/v1/admin/requests/{request_id}/status")
+def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager","staff"))):
+    allowed = {"under_review","awaiting_quote","awaiting_client_approval","approved","in_progress","client_review","revision_requested","completed","rejected","cancelled"}
+    if data.status not in allowed: raise HTTPException(400, "Invalid status")
+    req = db.get(ServiceRequest, request_id)
+    if not req: raise HTTPException(404, "Request not found")
+    if user.role == "staff" and req.assigned_to != user.id: raise HTTPException(403, "Not assigned to this request")
+    if data.status == "completed" and user.role not in {"admin","manager"}:
+        raise HTTPException(403, "Only admin or manager can complete projects")
+    old = req.status; req.status = data.status
+    if data.note and user.role in {"admin","manager"}: req.internal_notes += "\n" + data.note
+    audit(db,user,"status_changed","service_request",req.id,old,data.status)
+    db.commit()
+    return {"id":req.id,"status":req.status}
+
+@app.post("/api/v1/admin/requests/{request_id}/assign")
+def assign(request_id: int, data: AssignIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
+    req = db.get(ServiceRequest, request_id)
+    staff = db.get(User, data.staff_id)
+    if not req or not staff: raise HTTPException(404, "Request or staff user not found")
+    if staff.role not in {"staff","manager","admin"}: raise HTTPException(400, "Assignee must be staff or admin")
+    old=req.assigned_to; req.assigned_to=staff.id
+    audit(db,user,"assigned","service_request",req.id,old,staff.id)
+    db.commit()
+    return {"assigned_to":staff.id}
+
+@app.post("/api/v1/admin/requests/{request_id}/quote")
+def quote(request_id: int, data: QuoteIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
+    req=db.get(ServiceRequest,request_id)
+    if not req: raise HTTPException(404,"Request not found")
+    req.quote_amount=data.amount; req.quote_currency=data.currency; req.status="awaiting_client_approval"
+    audit(db,user,"quote_created","service_request",req.id,"",f"{data.currency} {data.amount}")
+    db.commit()
+    return {"quote_amount":req.quote_amount,"currency":req.quote_currency}
+
+@app.post("/api/v1/client/requests/{request_id}/accept-quote")
+def accept_quote(request_id:int, db:Session=Depends(get_db), user:User=Depends(current_user)):
+    req=db.get(ServiceRequest,request_id)
+    if not req or req.client_id != user.id: raise HTTPException(404,"Request not found")
+    if req.status != "awaiting_client_approval": raise HTTPException(409,"No quote awaiting approval")
+    req.client_approved_quote=True; req.status="approved"; db.commit()
+    return {"status":"approved"}
+
+@app.get("/api/v1/admin/sms-queue")
+def sms_queue(db:Session=Depends(get_db), user:User=Depends(require_roles("admin","manager"))):
+    active_statuses = ["awaiting_review", "validation_failed", "awaiting_quote",
+                       "awaiting_client_approval", "awaiting_payment", "approved",
+                       "ready_to_send", "submitting", "submitted", "paused",
+                       "partially_delivered", "delivery_failed", "unknown"]
+    rows=db.scalars(select(SMSCampaign).where(SMSCampaign.status.in_(active_statuses))).all()
+    return [{"id":c.id,"request_id":c.request_id,"message_text":c.message_text,
+             "recipient_count":len(c.recipients),"status":c.status,"accepted_count":c.accepted_count,
+             "invalid_count":c.invalid_count} for c in rows]
+
+@app.post("/api/v1/admin/sms-campaigns/{campaign_id}/approve")
+def approve_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(require_roles("admin"))):
+    c=db.get(SMSCampaign,campaign_id)
+    if not c: raise HTTPException(404,"Campaign not found")
+    if c.status != "awaiting_review": raise HTTPException(409,"Campaign is not awaiting review")
+    c.status="approved"
+    audit(db,user,"sms_campaign_approved","sms_campaign",c.id,"awaiting_review","approved")
+    db.commit()
+    return {"status":"approved","message":"Approved only. Sending has not started."}
+
+@app.post("/api/v1/admin/sms-campaigns/{campaign_id}/execute")
+async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(require_roles("admin"))):
+    c=db.get(SMSCampaign,campaign_id)
+    if not c: raise HTTPException(404,"Campaign not found")
+    if c.status != "approved": raise HTTPException(409,"Campaign must be approved before execution")
+    if not c.recipients: raise HTTPException(400,"No recipients")
+    # Mark uncertain before network I/O; never blindly retry an ambiguous outcome.
+    c.status="submitting"
+    from datetime import datetime, timezone
+    c.execution_started_at=datetime.now(timezone.utc)
+    db.commit()
+    try:
+        result=await AakashSMS().send(c.recipients,c.message_text)
+        c.provider_response=result
+        c.status="submitted"  # Provider acceptance is not delivery confirmation.
+        for recipient in db.scalars(select(Message).where(Message.campaign_id == c.id)).all():
+            if recipient.status == "queued":
+                recipient.status = "submitted"
+        audit(db,user,"sms_submitted","sms_campaign",c.id,"approved","submitted")
+        db.commit()
+        return {"status":"submitted","provider_response":result,"note":"Submission accepted/returned by provider; delivery is not confirmed."}
+    except Exception as exc:
+        c.status="unknown"
+        for recipient in db.scalars(select(Message).where(Message.campaign_id == c.id)).all():
+            if recipient.status in {"queued", "submitting"}:
+                recipient.status = "unknown"
+        c.provider_response={"error_type":type(exc).__name__,"message":"Submission outcome may be unknown; manual provider reconciliation required."}
+        audit(db,user,"sms_submission_unknown","sms_campaign",c.id,"submitting","unknown","unknown")
+        db.commit()
+        raise HTTPException(502,"SMS submission outcome is unknown. Do not retry until reconciled with provider.")
+
+@app.get("/api/v1/admin/audit-logs")
+def audit_logs(db:Session=Depends(get_db), user:User=Depends(require_roles("admin"))):
+    rows=db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(500)).all()
+    return [{"id":x.id,"actor_id":x.actor_id,"action":x.action,"entity_type":x.entity_type,
+             "entity_id":x.entity_id,"previous_value":x.previous_value,"new_value":x.new_value,
+             "result":x.result,"created_at":x.created_at} for x in rows]
+
+@app.get("/api/v1/admin/aakashsms/credits")
+async def credits(user:User=Depends(require_roles("admin"))):
+    try: return await AakashSMS().credits()
+    except Exception as exc: raise HTTPException(502,"Could not retrieve provider credits; check server configuration and provider status")
+
+# Feature routers. Registered last so the safety-critical routes above remain
+# the canonical handlers for client submission and SMS execution.
+for _router in (auth_ext.router, content.router, finance.router, messaging.router,
+                files.router, sms_ext.router, imports.router, workflows.router, admin.router):
+    app.include_router(_router)

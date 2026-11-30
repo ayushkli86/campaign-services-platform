@@ -1,0 +1,57 @@
+"""Cross-queue workflow board for the operations team."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import ServiceRequest, User
+from app.security import require_roles
+from app.workflow import queue_for
+
+router = APIRouter(prefix="/api/v1")
+MANAGE = ("admin", "super_admin", "manager", "staff")
+
+
+@router.get("/admin/workflows")
+def workflows(
+    status: str | None = Query(default=None),
+    service_type: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*MANAGE)),
+):
+    """All client requests in one queue view. Staff see only their assignments."""
+    query = select(ServiceRequest)
+    if user.role == "staff":
+        query = query.where(ServiceRequest.assigned_to == user.id)
+    if status:
+        query = query.where(ServiceRequest.status == status)
+    if service_type:
+        query = query.where(ServiceRequest.service_type == service_type)
+    rows = db.scalars(query.order_by(ServiceRequest.created_at.desc()).limit(500)).all()
+
+    output = []
+    for request in rows:
+        client = db.get(User, request.client_id)
+        assignee = db.get(User, request.assigned_to) if request.assigned_to else None
+        data = dict(request.request_data or {})
+        output.append({
+            "id": request.id,
+            "public_id": request.public_id,
+            "title": request.title,
+            "service_type": request.service_type,
+            "queue": data.get("routed_queue") or queue_for(request.service_type),
+            "status": request.status,
+            "priority": request.priority,
+            "client": client.name if client else None,
+            "client_id": request.client_id,
+            "assigned_to": request.assigned_to,
+            "assignee": assignee.name if assignee else None,
+            "quote_amount": request.quote_amount,
+            "quote_currency": request.quote_currency,
+            "created_at": request.created_at,
+            "updated_at": request.updated_at,
+        })
+    return output

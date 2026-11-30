@@ -1,0 +1,36 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    font-family: theme("fontFamily.sans");
+    color: theme("colors.ink");
+    background: theme("colors.canvas");
+  }
+  body { @apply m-0 min-h-screen bg-canvas text-ink antialiased; }
+  *, *::before, *::after { box-sizing: border-box; }
+  a { @apply text-inherit no-underline; }
+  button, input, select, textarea { font: inherit; }
+  h1, h2, h3, h4 { font-family: theme("fontFamily.display"); letter-spacing: -0.02em; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-600 ring-offset-2; }
+}
+
+@layer components {
+  .cs-container { @apply mx-auto w-full max-w-[1180px] px-5 sm:px-8; }
+  .cs-panel { @apply rounded-lg border border-line bg-white shadow-panel; }
+  .cs-btn { @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .cs-btn-primary { @apply cs-btn bg-brand-600 text-white hover:bg-brand-700; }
+  .cs-btn-secondary { @apply cs-btn border-line bg-white text-ink hover:bg-slate-50; }
+  .cs-btn-danger { @apply cs-btn bg-danger text-white hover:bg-red-800; }
+  .cs-btn-ghost { @apply cs-btn px-2 py-1 text-brand-600 hover:bg-brand-50; }
+  .cs-label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted; }
+  .cs-input { @apply w-full rounded-md border border-line bg-white px-3 py-2.5 text-sm text-ink placeholder:text-slate-400 focus:border-brand-600 focus:outline-none; }
+  .cs-table { @apply w-full border-collapse text-left text-sm; }
+  .cs-th { @apply whitespace-nowrap border-b border-line px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-muted; }
+  .cs-td { @apply border-b border-line px-3 py-3 align-top; }
+  .cs-eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.18em] text-brand-600; }
+  .cs-card-link { @apply cs-panel block p-5 transition-colors hover:border-brand-600; }
+}

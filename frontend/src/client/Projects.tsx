@@ -1,0 +1,235 @@
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { api, downloadAttachment, errorMessage } from "../lib/api";
+import { useApiMutation, useApiQuery } from "../lib/query";
+import { bytes, dateText, label, money } from "../lib/format";
+import type { Attachment, Message, Project, Quotation } from "../lib/types";
+import { QueryPanel } from "../components/QueryPanel";
+import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
+import { useToast } from "../components/Toast";
+
+export default function ClientProjects() {
+  const [status, setStatus] = useState("");
+  const projects = useApiQuery<Project[]>(["client", "projects"], "/client/projects", status ? { status } : undefined);
+  return (
+    <>
+      <PageHeader eyebrow="Client portal" title="Projects" description="All service requests and their current status." />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <label className="text-sm text-muted" htmlFor="status-filter">Filter by status</label>
+        <select id="status-filter" className="cs-input max-w-52" value={status} onChange={(event) => setStatus(event.target.value)}>
+          <option value="">All statuses</option>
+          {["submitted", "under_review", "awaiting_quote", "awaiting_client_approval", "approved", "in_progress", "client_review", "revision_requested", "completed", "rejected", "cancelled", "on_hold"].map((value) => (
+            <option key={value} value={value}>{label(value)}</option>
+          ))}
+        </select>
+      </div>
+      <div className="cs-panel">
+        <QueryPanel query={projects} empty={<EmptyState title="No projects yet" description="Submit a service request to create your first project." />}>
+          {(data) => (
+            <DataTable
+              rows={data}
+              rowKey={(row) => row.id}
+              columns={[
+                { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/client/projects/${row.id}`}>{row.public_id}</Link> },
+                { key: "title", header: "Title", cell: (row) => row.title },
+                { key: "service", header: "Service", cell: (row) => label(row.service_type) },
+                { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
+                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+              ]}
+            />
+          )}
+        </QueryPanel>
+      </div>
+    </>
+  );
+}
+
+const messageSchema = z.object({ body: z.string().min(1, "Enter a message").max(5000) });
+const revisionSchema = z.object({ body: z.string().min(1, "Describe the revision").max(5000) });
+
+export function ClientProjectDetail() {
+  const { id: idParam = "" } = useParams();
+  const id = Number(idParam);
+  const toast = useToast();
+  const [upload, setUpload] = useState<File | null>(null);
+  const project = useApiQuery<Project>(["client", "projects", id], `/client/projects/${id}`, undefined, Number.isFinite(id));
+  const files = useApiQuery<Attachment[]>(["client", "files", id], "/client/files", { request_id: id }, Number.isFinite(id));
+  const messages = useApiQuery<Message[]>(["client", "messages", id], "/client/messages", { request_id: id }, Number.isFinite(id));
+  const revisions = useApiQuery<Array<{ id: number; body: string; resolved: boolean; created_at?: string }>>(
+    ["client", "revisions", id], `/client/requests/${id}/revisions`, undefined, Number.isFinite(id),
+  );
+  const quotations = useApiQuery<Quotation[]>(["client", "quotations"], "/client/quotations");
+
+  const messageForm = useForm<z.infer<typeof messageSchema>>({ resolver: zodResolver(messageSchema), defaultValues: { body: "" } });
+  const revisionForm = useForm<z.infer<typeof revisionSchema>>({ resolver: zodResolver(revisionSchema), defaultValues: { body: "" } });
+
+  const sendMessage = useApiMutation<Message, z.infer<typeof messageSchema>>(
+    (values) => api.post("/client/messages", { request_id: id, body: values.body }),
+    {
+      invalidate: [["client", "messages", id]],
+      onSuccess: () => { toast.push("Message sent."); messageForm.reset(); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+  const requestRevision = useApiMutation<{ id: number }, z.infer<typeof revisionSchema>>(
+    (values) => api.post(`/client/requests/${id}/revision`, values),
+    {
+      invalidate: [["client", "revisions", id], ["client", "projects"]],
+      onSuccess: () => { toast.push("Revision requested."); revisionForm.reset(); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+  const uploadFile = useApiMutation<Attachment, void>(
+    () => {
+      if (!upload) return Promise.reject(new Error("Choose a file first"));
+      const data = new FormData();
+      data.append("upload", upload);
+      return api.post("/client/files", data, { request_id: id });
+    },
+    {
+      invalidate: [["client", "files", id]],
+      onSuccess: () => { toast.push("Source file uploaded."); setUpload(null); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+  const download = useApiMutation<void, number>(
+    (fileId) => downloadAttachment(fileId),
+    { onError: (error) => toast.push(errorMessage(error), "error") },
+  );
+
+  if (!Number.isFinite(id)) return <EmptyState title="Invalid project" description="This project reference is not valid." />;
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Client portal"
+        title={project.data?.title || `Project #${id}`}
+        description={project.data?.public_id ? `Reference ${project.data.public_id}` : undefined}
+        actions={<Link to="/client/projects" className="cs-btn-secondary">Back to projects</Link>}
+      />
+      <QueryPanel query={project}>
+        {(data) => (
+          <div className="grid gap-5 lg:grid-cols-[1.4fr_0.6fr]">
+            <div className="grid gap-5">
+              <section className="cs-panel p-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <StatusBadge value={data.status} />
+                  <span className="text-xs text-muted">Service: {label(data.service_type)}</span>
+                  {data.deadline && <span className="text-xs text-muted">Deadline: {dateText(data.deadline)}</span>}
+                </div>
+                {data.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-muted">{data.description}</p>}
+                {data.quote_amount != null && <p className="mt-3 text-sm">Quoted: {money(data.quote_amount, data.currency || "NPR")}</p>}
+                {data.request_data && Object.keys(data.request_data).length > 0 && (
+                  <details className="mt-4">
+                    <summary className="cursor-pointer text-sm font-semibold text-brand-600">Submitted details</summary>
+                    <pre className="mt-2 overflow-auto rounded bg-slate-50 p-3 text-xs">{JSON.stringify(data.request_data, null, 2)}</pre>
+                  </details>
+                )}
+              </section>
+
+              <section className="cs-panel">
+                <div className="border-b border-line px-5 py-4"><h2 className="font-display font-bold">Files</h2></div>
+                <div className="space-y-4 p-5">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Field label="Upload source file">
+                      <input className="cs-input" type="file" onChange={(event) => setUpload(event.target.files?.[0] || null)} />
+                    </Field>
+                    <button className="cs-btn-secondary" type="button" disabled={!upload || uploadFile.isPending} onClick={() => uploadFile.mutate()}>
+                      {uploadFile.isPending ? "Uploading…" : "Upload"}
+                    </button>
+                  </div>
+                  <QueryPanel query={files} empty={<EmptyState title="No files yet" description="Uploaded files and approved deliverables will appear here." />}>
+                    {(rows) => (
+                      <DataTable
+                        rows={rows}
+                        rowKey={(row) => row.id}
+                        columns={[
+                          { key: "name", header: "File", cell: (row) => row.original_name },
+                          { key: "kind", header: "Kind", cell: (row) => label(row.kind) },
+                          { key: "size", header: "Size", cell: (row) => bytes(row.size) },
+                          { key: "version", header: "Version", cell: (row) => `v${row.version}` },
+                          { key: "download", header: "Action", cell: (row) => <button className="cs-btn-ghost" type="button" onClick={() => download.mutate(row.id)}>Download</button> },
+                        ]}
+                      />
+                    )}
+                  </QueryPanel>
+                </div>
+              </section>
+
+              <section className="cs-panel">
+                <div className="border-b border-line px-5 py-4"><h2 className="font-display font-bold">Messages</h2></div>
+                <div className="space-y-4 p-5">
+                  <QueryPanel query={messages} empty={<EmptyState title="No messages yet" description="Messages about this project will appear here." />}>
+                    {(rows) => {
+                      const visible = rows.filter((row) => !row.is_internal);
+                      if (visible.length === 0) return <EmptyState title="No messages yet" description="Messages about this project will appear here." />;
+                      return (
+                        <div className="grid gap-3">
+                          {visible.map((row) => (
+                            <div key={row.id} className="rounded border border-line p-3">
+                              <p className="text-xs text-muted">{row.sender?.name || "Team"} · {dateText(row.created_at)}</p>
+                              <p className="mt-1 whitespace-pre-wrap text-sm">{row.body}</p>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    }}
+                  </QueryPanel>
+                  <form className="flex flex-col gap-2" onSubmit={messageForm.handleSubmit((values) => sendMessage.mutate(values))}>
+                    <textarea className="cs-input min-h-20" placeholder="Write a message" {...messageForm.register("body")} />
+                    {messageForm.formState.errors.body && <p className="text-xs text-danger">{messageForm.formState.errors.body.message}</p>}
+                    <button className="cs-btn-primary self-start" type="submit" disabled={sendMessage.isPending}>Send message</button>
+                  </form>
+                </div>
+              </section>
+            </div>
+
+            <div className="grid h-fit gap-5">
+              <section className="cs-panel p-5">
+                <h2 className="font-display font-bold">Quotation</h2>
+                <QueryPanel query={quotations} empty={<EmptyState title="No quotation yet" description="A quotation will appear here when issued." />}>
+                  {(rows) => {
+                    const quote = rows.find((item) => item.request_id === id);
+                    if (!quote) return <EmptyState title="No quotation yet" description="A quotation will appear here when issued." />;
+                    return (
+                      <div className="mt-3 text-sm">
+                        <p className="font-semibold">{quote.public_id} · {label(quote.status)}</p>
+                        <p className="mt-2 text-lg font-bold">{money(quote.total, quote.currency)}</p>
+                        <Link to="/client/quotations" className="mt-3 inline-block text-sm font-semibold text-brand-600">Review quotation →</Link>
+                      </div>
+                    );
+                  }}
+                </QueryPanel>
+              </section>
+              <section className="cs-panel p-5">
+                <h2 className="font-display font-bold">Request a revision</h2>
+                <form className="mt-3 space-y-3" onSubmit={revisionForm.handleSubmit((values) => requestRevision.mutate(values))}>
+                  <textarea className="cs-input min-h-24" placeholder="Describe what should change" {...revisionForm.register("body")} />
+                  {revisionForm.formState.errors.body && <p className="text-xs text-danger">{revisionForm.formState.errors.body.message}</p>}
+                  <button className="cs-btn-secondary" type="submit" disabled={requestRevision.isPending}>Submit revision</button>
+                </form>
+                <div className="mt-4">
+                  <QueryPanel query={revisions} empty={<EmptyState title="No revisions requested" description="Revision requests will appear here." />}>
+                    {(rows) => (
+                      <div className="grid gap-2">
+                        {rows.map((row) => (
+                          <div key={row.id} className="rounded border border-line p-2 text-xs">
+                            <p className="whitespace-pre-wrap">{row.body}</p>
+                            <p className="mt-1 text-muted">{row.resolved ? "Resolved" : "Open"} · {dateText(row.created_at)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </QueryPanel>
+                </div>
+              </section>
+            </div>
+          </div>
+        )}
+      </QueryPanel>
+    </>
+  );
+}

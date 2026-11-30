@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { api, errorMessage } from "../lib/api";
+import { useApiMutation, useApiQuery } from "../lib/query";
+import { dateText, label, money } from "../lib/format";
+import type { Project, Quotation } from "../lib/types";
+import { QueryPanel } from "../components/QueryPanel";
+import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
+import { useToast } from "../components/Toast";
+
+const schema = z.object({
+  request_id: z.number().int().min(1, "Select a request"),
+  items: z.array(z.object({
+    description: z.string().min(1, "Add a description").max(300),
+    quantity: z.number().int().min(1),
+    unit_price: z.number().int().min(0),
+  })).min(1, "Add at least one item"),
+  discount: z.number().int().min(0).default(0),
+  tax: z.number().int().min(0).default(0),
+  valid_until: z.string().default(""),
+  notes: z.string().max(5000).default(""),
+});
+type Values = z.infer<typeof schema>;
+
+export default function AdminQuotations() {
+  const toast = useToast();
+  const [showForm, setShowForm] = useState(false);
+  const quotations = useApiQuery<Quotation[]>(["admin", "quotations"], "/admin/quotations");
+  const projects = useApiQuery<Project[]>(["admin", "projects"], "/admin/projects");
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { request_id: 0, items: [{ description: "", quantity: 1, unit_price: 0 }], discount: 0, tax: 0, valid_until: "", notes: "" },
+  });
+  const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
+  const create = useApiMutation<Quotation, Values>(
+    (values) => api.post("/admin/quotations", { ...values, valid_until: values.valid_until || null }),
+    {
+      invalidate: [["admin", "quotations"], ["client", "quotations"], ["admin", "projects"]],
+      onSuccess: () => { toast.push("Quotation issued to the client."); form.reset(); setShowForm(false); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Operations center"
+        title="Quotations"
+        description="Itemised quotations sent to clients for approval."
+        actions={<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "New quotation"}</button>}
+      />
+      {showForm && (
+        <form className="cs-panel mb-5 space-y-4 p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Request" error={form.formState.errors.request_id?.message}>
+              <select className="cs-input" {...form.register("request_id", { valueAsNumber: true })}>
+                <option value={0}>Choose a request</option>
+                {projects.data?.map((project) => <option key={project.id} value={project.id}>{project.public_id} · {project.title}</option>)}
+              </select>
+            </Field>
+            <Field label="Valid until" error={form.formState.errors.valid_until?.message}>
+              <input className="cs-input" type="date" {...form.register("valid_until")} />
+            </Field>
+          </div>
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-bold">Line items</h2>
+              <button className="cs-btn-ghost" type="button" onClick={() => append({ description: "", quantity: 1, unit_price: 0 })}>Add item</button>
+            </div>
+            <div className="mt-3 grid gap-3">
+              {fields.map((field, index) => (
+                <div key={field.id} className="grid gap-3 rounded border border-line p-3 sm:grid-cols-[2fr_0.6fr_0.8fr_auto]">
+                  <Field label="Description" error={form.formState.errors.items?.[index]?.description?.message}>
+                    <input className="cs-input" {...form.register(`items.${index}.description`)} />
+                  </Field>
+                  <Field label="Quantity" error={form.formState.errors.items?.[index]?.quantity?.message}>
+                    <input className="cs-input" type="number" min={1} {...form.register(`items.${index}.quantity`, { valueAsNumber: true })} />
+                  </Field>
+                  <Field label="Unit price" error={form.formState.errors.items?.[index]?.unit_price?.message}>
+                    <input className="cs-input" type="number" min={0} {...form.register(`items.${index}.unit_price`, { valueAsNumber: true })} />
+                  </Field>
+                  <button className="cs-btn-secondary self-end" type="button" onClick={() => remove(index)} disabled={fields.length === 1}>Remove</button>
+                </div>
+              ))}
+            </div>
+            {form.formState.errors.items?.message && <p className="mt-2 text-xs text-danger">{form.formState.errors.items.message}</p>}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Discount" error={form.formState.errors.discount?.message}><input className="cs-input" type="number" min={0} {...form.register("discount", { valueAsNumber: true })} /></Field>
+            <Field label="Tax" error={form.formState.errors.tax?.message}><input className="cs-input" type="number" min={0} {...form.register("tax", { valueAsNumber: true })} /></Field>
+          </div>
+          <Field label="Notes" error={form.formState.errors.notes?.message}><textarea className="cs-input min-h-20" {...form.register("notes")} /></Field>
+          <button className="cs-btn-primary" type="submit" disabled={create.isPending}>Issue quotation</button>
+        </form>
+      )}
+      <div className="cs-panel">
+        <QueryPanel query={quotations} empty={<EmptyState title="No quotations yet" description="Issued quotations will appear here." />}>
+          {(rows) => (
+            <DataTable
+              rows={rows}
+              rowKey={(row) => row.id}
+              columns={[
+                { key: "id", header: "Quotation", cell: (row) => <span className="font-semibold">{row.public_id}</span> },
+                { key: "request", header: "Request", cell: (row) => `#${row.request_id}` },
+                { key: "client", header: "Client ID", cell: (row) => `#${row.client_id}` },
+                { key: "total", header: "Total", cell: (row) => money(row.total, row.currency) },
+                { key: "valid", header: "Valid until", cell: (row) => dateText(row.valid_until) },
+                { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
+                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+              ]}
+            />
+          )}
+        </QueryPanel>
+      </div>
+      <p className="mt-4 text-xs text-muted">Accepted: {label("accepted")} quotations move the related request to approved status.</p>
+    </>
+  );
+}

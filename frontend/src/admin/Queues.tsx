@@ -1,0 +1,179 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { api, errorMessage } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { useApiMutation, useApiQuery } from "../lib/query";
+import { dateText, label, REQUEST_STATUSES } from "../lib/format";
+import type { Project, StaffUser } from "../lib/types";
+import { QueryPanel } from "../components/QueryPanel";
+import { ConfirmDialog, DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
+import { useToast } from "../components/Toast";
+
+export const queueLinks = [
+  { to: "/admin/video-queue", label: "Video editing", type: "video_editing" },
+  { to: "/admin/social-media-queue", label: "Social media", type: "social_media" },
+  { to: "/admin/advertising-queue", label: "Advertising", type: "advertising" },
+  { to: "/admin/photo-editing-queue", label: "Photo editing", type: "photo_editing" },
+  { to: "/admin/graphic-design-queue", label: "Graphic design", type: "graphic_design" },
+  { to: "/admin/custom-services", label: "Custom services", type: "custom" },
+];
+
+export function AllQueues() {
+  return (
+    <>
+      <PageHeader eyebrow="Operations center" title="Service queues" description="Requests grouped by service type. Bulk SMS has its own review queue." />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {queueLinks.map((item) => (
+          <Link key={item.type} to={item.to} className="cs-card-link">
+            <h2 className="font-display text-lg font-bold">{item.label}</h2>
+            <p className="mt-2 text-sm text-muted">Open the live queue →</p>
+          </Link>
+        ))}
+        <Link to="/admin/sms-queue" className="cs-card-link">
+          <h2 className="font-display text-lg font-bold">Bulk SMS</h2>
+          <p className="mt-2 text-sm text-muted">Validation, approval and explicitly confirmed sending →</p>
+        </Link>
+      </div>
+    </>
+  );
+}
+
+const noteSchema = z.object({ body: z.string().min(1, "Enter a note").max(5000) });
+type NoteValues = z.infer<typeof noteSchema>;
+
+export function QueuePage({ serviceType, title }: { serviceType: string; title: string }) {
+  const toast = useToast();
+  const { user } = useAuth();
+  const canManage = user?.role === "admin" || user?.role === "super_admin" || user?.role === "manager";
+  const rows = useApiQuery<Project[]>(["admin", "queue", serviceType], `/admin/queues/${serviceType}`);
+  const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff", undefined, canManage);
+  const [completionTarget, setCompletionTarget] = useState<number | null>(null);
+  const [noteTarget, setNoteTarget] = useState<number | null>(null);
+  const noteForm = useForm<NoteValues>({ resolver: zodResolver(noteSchema), defaultValues: { body: "" } });
+  const isExternalQueue = serviceType === "social_media" || serviceType === "advertising";
+
+  const statusMutation = useApiMutation<{ id: number; status: string }, { id: number; status: string }>(
+    ({ id, status }) => api.post(`/admin/requests/${id}/status`, { status }),
+    {
+      invalidate: [["admin", "queue", serviceType], ["admin", "projects"], ["admin", "overview"]],
+      onSuccess: () => { toast.push("Status updated."); setCompletionTarget(null); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+  const assignMutation = useApiMutation<{ assigned_to: number }, { id: number; staff_id: number }>(
+    ({ id, staff_id }) => api.post(`/admin/requests/${id}/assign`, { staff_id }),
+    {
+      invalidate: [["admin", "queue", serviceType], ["admin", "projects"]],
+      onSuccess: () => toast.push("Assignment updated."),
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+  const noteMutation = useApiMutation<{ internal_notes: string }, { id: number; body: string }>(
+    ({ id, body }) => api.post(`/admin/requests/${id}/notes`, {}, { body }),
+    {
+      invalidate: [["admin", "projects"]],
+      onSuccess: () => { toast.push("Internal note added."); setNoteTarget(null); noteForm.reset(); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+
+  return (
+    <>
+      <PageHeader eyebrow="Operations center" title={title} description="Requests loaded from the live queue. Staff see only requests assigned to them." />
+      {isExternalQueue && (
+        <div className="cs-panel mb-5 border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <strong>No publishing or ad launch is performed from this screen.</strong> The API has no social publishing or advertising launch endpoint. Changing status to completed is an explicit status change only.
+        </div>
+      )}
+      <div className="cs-panel">
+        <QueryPanel query={rows} empty={<EmptyState title="This queue is empty" description="There are no requests of this service type." />}>
+          {(data) => (
+            <DataTable
+              rows={data}
+              rowKey={(row) => row.id}
+              columns={[
+                { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
+                { key: "title", header: "Title", cell: (row) => row.title },
+                { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
+                { key: "assigned", header: "Assigned", cell: (row) => (row.assigned_to ? `#${row.assigned_to}` : "Unassigned") },
+                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  cell: (row) => (
+                    <div className="grid min-w-52 gap-2">
+                      <select
+                        className="cs-input"
+                        aria-label={`Status for ${row.public_id}`}
+                        value={row.status}
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          if (next === "completed") setCompletionTarget(row.id);
+                          else statusMutation.mutate({ id: row.id, status: next });
+                        }}
+                      >
+                        {REQUEST_STATUSES.filter((status) => status !== "completed" || canManage).map((status) => (
+                          <option key={status} value={status}>{label(status)}</option>
+                        ))}
+                        {!canManage && row.status === "completed" && <option value="completed">Completed</option>}
+                      </select>
+                      {canManage && (
+                        <select
+                          className="cs-input"
+                          aria-label={`Assignee for ${row.public_id}`}
+                          value={row.assigned_to || ""}
+                          onChange={(event) => assignMutation.mutate({ id: row.id, staff_id: Number(event.target.value) })}
+                        >
+                          <option value="">Assign…</option>
+                          {staff.data?.map((member) => (
+                            <option key={member.id} value={member.id}>{member.name}</option>
+                          ))}
+                        </select>
+                      )}
+                      <button className="cs-btn-ghost justify-start" type="button" onClick={() => setNoteTarget(row.id)}>Add internal note</button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </QueryPanel>
+      </div>
+
+      {noteTarget !== null && (
+        <form
+          className="cs-panel mt-5 max-w-2xl space-y-3 p-5"
+          onSubmit={noteForm.handleSubmit((values) => noteMutation.mutate({ id: noteTarget, body: values.body }))}
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="font-display font-bold">Internal note · request #{noteTarget}</h2>
+            <button className="text-sm text-muted" type="button" onClick={() => setNoteTarget(null)}>Close</button>
+          </div>
+          <Field label="Note" error={noteForm.formState.errors.body?.message} hint="Internal notes are visible to staff only.">
+            <textarea className="cs-input min-h-24" {...noteForm.register("body")} />
+          </Field>
+          <button className="cs-btn-primary" type="submit" disabled={noteMutation.isPending}>Add note</button>
+        </form>
+      )}
+
+      <ConfirmDialog
+        open={completionTarget !== null}
+        title="Mark this project as completed?"
+        description={isExternalQueue
+          ? "This changes the request status only. It does not publish social content or launch an advertisement. No external action will be performed."
+          : "This changes the request status to completed. Confirm that the work has been delivered and reviewed."}
+        confirmLabel="Mark completed"
+        requireText="COMPLETE"
+        tone="danger"
+        busy={statusMutation.isPending}
+        onClose={() => setCompletionTarget(null)}
+        onConfirm={() => {
+          if (completionTarget !== null) statusMutation.mutate({ id: completionTarget, status: "completed" });
+        }}
+      />
+    </>
+  );
+}

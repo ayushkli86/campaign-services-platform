@@ -1,0 +1,36 @@
+"""Idempotent defaults. Only inserts rows that are missing; never deletes or overwrites."""
+
+from sqlalchemy import select
+
+from app.models import ServiceCategory, SystemSetting
+
+DEFAULT_SERVICES = [
+    ("bulk_sms", "Bulk SMS", "Managed SMS campaign preparation, validation and authorized sending.", 1),
+    ("video_editing", "Video editing", "Editing, motion, subtitles and post-production for raw footage.", 2),
+    ("social_media", "Social media design", "Platform-specific creative content and authorized publishing support.", 3),
+    ("photo_editing", "Photo editing", "Retouching, background removal, colour correction and enhancement.", 4),
+    ("graphic_design", "Graphic design", "Posters, banners, brand collateral and print-ready artwork.", 5),
+    ("custom", "Custom services", "Flexible requests for digital work outside the standard catalogue.", 6),
+]
+
+DEFAULT_SETTINGS = {
+    "business_name": "Campaign Services",
+    "tagline": "Digital services, delivered with care",
+    "business_email": "",
+    "business_phone": "",
+    "business_address": "",
+    "currency": "NPR",
+    "timezone": "Asia/Kathmandu",
+}
+
+
+def ensure_defaults(db):
+    existing = {row.type for row in db.scalars(select(ServiceCategory)).all()}
+    for type_, name, description, order in DEFAULT_SERVICES:
+        if type_ not in existing:
+            db.add(ServiceCategory(type=type_, name=name, description=description,
+                                   is_active=True, sort_order=order))
+    for key, value in DEFAULT_SETTINGS.items():
+        if not db.scalar(select(SystemSetting).where(SystemSetting.key == key)):
+            db.add(SystemSetting(key=key, value=value))
+    db.commit()

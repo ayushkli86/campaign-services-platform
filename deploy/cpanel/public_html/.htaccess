@@ -1,0 +1,17 @@
+# Copy this file to the document root that serves your domain (public_html).
+# cPanel adds its own Passenger directives when the Python app is created;
+# these rules only handle the React single-page-app fallback.
+
+RewriteEngine On
+RewriteBase /
+
+# The Python application is mounted at /api by cPanel. Never send those
+# requests to index.html, even if cPanel appends its rules after this block.
+RewriteCond %{REQUEST_URI} ^/api(/|$)
+RewriteRule .* - [L]
+
+# Serve real files (JS, CSS, images) directly; everything else is a client route,
+# including deep links into /admin and the obscured admin entry point.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.html [L]

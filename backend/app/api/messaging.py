@@ -1,0 +1,209 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.audit import record
+from app.db import get_db
+from app.models import Notification, ProjectMessage, ServiceRequest, User
+from app.schemas import ProjectMessageIn, RevisionIn
+from app.security import current_user, require_roles
+from app.utils import notify
+
+router = APIRouter(prefix="/api/v1")
+MANAGE = ("admin", "super_admin", "manager", "staff")
+
+
+def _message_out(m):
+    sender = m.sender
+    return {"id": m.id, "request_id": m.request_id, "body": m.body,
+            "is_internal": m.is_internal,
+            "sender": {"id": sender.id, "name": sender.name, "role": sender.role} if sender else None,
+            "created_at": m.created_at}
+
+
+def _assert_client_request(db, request_id, user_id):
+    req = db.get(ServiceRequest, request_id)
+    if not req or req.client_id != user_id:
+        raise HTTPException(404, "Request not found")
+    return req
+
+
+def _assert_staff_request(db, request_id, user):
+    req = db.get(ServiceRequest, request_id)
+    if not req:
+        raise HTTPException(404, "Request not found")
+    if user.role == "staff" and req.assigned_to != user.id:
+        raise HTTPException(403, "Not assigned to this request")
+    return req
+
+
+@router.get("/client/messages")
+def client_messages(request_id: int | None = None, db: Session = Depends(get_db),
+                    user: User = Depends(current_user)):
+    query = select(ProjectMessage).join(ServiceRequest, ProjectMessage.request_id == ServiceRequest.id)
+    query = query.where(ServiceRequest.client_id == user.id, ProjectMessage.is_internal.is_(False))
+    if request_id:
+        query = query.where(ProjectMessage.request_id == request_id)
+    rows = db.scalars(query.order_by(ProjectMessage.created_at.asc())).all()
+    return [_message_out(m) for m in rows]
+
+
+@router.post("/client/messages", status_code=201)
+def client_send_message(data: ProjectMessageIn, db: Session = Depends(get_db),
+                        user: User = Depends(current_user)):
+    _assert_client_request(db, data.request_id, user.id)
+    m = ProjectMessage(request_id=data.request_id, sender_id=user.id, body=data.body, is_internal=False)
+    db.add(m)
+    db.flush()
+    recipients = db.scalars(select(User).where(User.role.in_(["admin", "super_admin", "manager"]))).all()
+    assigned = db.get(User, db.get(ServiceRequest, data.request_id).assigned_to) if db.get(ServiceRequest, data.request_id).assigned_to else None
+    for who in recipients + ([assigned] if assigned else []):
+        if who:
+            notify(db, who.id, "New client message", data.body[:200], kind="message", request_id=data.request_id)
+    db.commit()
+    db.refresh(m)
+    return _message_out(m)
+
+
+@router.get("/admin/messages")
+def admin_messages(request_id: int | None = None, skip: int = 0,
+                   limit: int = Query(100, le=500), db: Session = Depends(get_db),
+                   user: User = Depends(require_roles(*MANAGE))):
+    query = select(ProjectMessage)
+    if request_id:
+        query = query.where(ProjectMessage.request_id == request_id)
+    if user.role == "staff":
+        allowed = select(ServiceRequest.id).where(ServiceRequest.assigned_to == user.id)
+        query = query.where(ProjectMessage.request_id.in_(allowed))
+    rows = db.scalars(query.order_by(ProjectMessage.created_at.desc()).offset(skip).limit(limit)).all()
+    return [_message_out(m) for m in rows]
+
+
+@router.post("/admin/messages", status_code=201)
+def admin_send_message(data: ProjectMessageIn, db: Session = Depends(get_db),
+                       user: User = Depends(require_roles(*MANAGE))):
+    req = _assert_staff_request(db, data.request_id, user)
+    m = ProjectMessage(request_id=req.id, sender_id=user.id, body=data.body,
+                       is_internal=bool(data.is_internal))
+    db.add(m)
+    db.flush()
+    if not m.is_internal:
+        notify(db, req.client_id, "New message from your project team", data.body[:200],
+               kind="message", request_id=req.id)
+    record(db, user, "message_sent" if not m.is_internal else "internal_note_added",
+           "project_message", m.id)
+    db.commit()
+    db.refresh(m)
+    return _message_out(m)
+
+
+@router.get("/client/notifications")
+def client_notifications(unread_only: bool = False, db: Session = Depends(get_db),
+                         user: User = Depends(current_user)):
+    query = select(Notification).where(Notification.user_id == user.id)
+    if unread_only:
+        query = query.where(Notification.is_read.is_(False))
+    rows = db.scalars(query.order_by(Notification.created_at.desc()).limit(200)).all()
+    return [{"id": n.id, "title": n.title, "body": n.body, "kind": n.kind,
+             "request_id": n.request_id, "is_read": n.is_read, "created_at": n.created_at}
+            for n in rows]
+
+
+@router.post("/client/notifications/{notification_id}/read")
+def mark_read(notification_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    n = db.get(Notification, notification_id)
+    if not n or n.user_id != user.id:
+        raise HTTPException(404, "Notification not found")
+    n.is_read = True
+    db.commit()
+    return {"is_read": True}
+
+
+@router.post("/client/notifications/read-all")
+def mark_all_read(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    for n in db.scalars(select(Notification).where(Notification.user_id == user.id,
+                                                   Notification.is_read.is_(False))).all():
+        n.is_read = True
+    db.commit()
+    return {"updated": True}
+
+
+@router.get("/admin/notifications")
+def admin_notifications(db: Session = Depends(get_db), user: User = Depends(require_roles(*MANAGE))):
+    rows = db.scalars(select(Notification).where(Notification.user_id == user.id)
+                      .order_by(Notification.created_at.desc()).limit(200)).all()
+    return [{"id": n.id, "title": n.title, "body": n.body, "kind": n.kind,
+             "request_id": n.request_id, "is_read": n.is_read, "created_at": n.created_at}
+            for n in rows]
+
+
+@router.post("/client/requests/{request_id}/revision", status_code=201)
+def request_revision(request_id: int, data: RevisionIn, db: Session = Depends(get_db),
+                     user: User = Depends(current_user)):
+    from app.models import Revision
+    req = _assert_client_request(db, request_id, user.id)
+    r = Revision(request_id=req.id, requested_by=user.id, body=data.body)
+    db.add(r)
+    req.status = "revision_requested"
+    record(db, user, "revision_requested", "service_request", req.id)
+    for who in db.scalars(select(User).where(User.role.in_(["admin", "super_admin", "manager"]))).all():
+        notify(db, who.id, "Revision requested", data.body[:200], kind="revision", request_id=req.id)
+    db.commit()
+    return {"id": r.id, "request_status": "revision_requested"}
+
+
+@router.get("/client/requests/{request_id}/revisions")
+def list_revisions(request_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    from app.models import Revision
+    _assert_client_request(db, request_id, user.id)
+    rows = db.scalars(select(Revision).where(Revision.request_id == request_id)
+                      .order_by(Revision.created_at.desc())).all()
+    return [{"id": r.id, "body": r.body, "resolved": r.resolved, "created_at": r.created_at} for r in rows]
+
+
+@router.post("/admin/revisions/{revision_id}/resolve")
+def resolve_revision(revision_id: int, db: Session = Depends(get_db),
+                     user: User = Depends(require_roles(*MANAGE))):
+    from app.models import Revision
+    r = db.get(Revision, revision_id)
+    if not r:
+        raise HTTPException(404, "Revision not found")
+    req = _assert_staff_request(db, r.request_id, user)
+    r.resolved = True
+    req.status = "in_progress"
+    record(db, user, "revision_resolved", "service_request", req.id)
+    notify(db, req.client_id, "Revision noted", "Your revision request has been acknowledged.",
+           kind="revision", request_id=req.id)
+    db.commit()
+    return {"resolved": True}
+
+
+@router.get("/admin/revisions")
+def list_all_revisions(
+    unresolved_only: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*MANAGE)),
+):
+    """Cross-project revision queue for administrators and assigned staff."""
+    from app.models import Revision
+
+    query = select(Revision).order_by(Revision.created_at.desc())
+    if unresolved_only:
+        query = query.where(Revision.resolved.is_(False))
+    rows = db.scalars(query.limit(300)).all()
+    output = []
+    for revision in rows:
+        request = db.get(ServiceRequest, revision.request_id)
+        if not request:
+            continue
+        if user.role == "staff" and request.assigned_to != user.id:
+            continue
+        requester = db.get(User, revision.requested_by)
+        output.append({
+            "id": revision.id, "request_id": revision.request_id,
+            "public_id": request.public_id, "title": request.title,
+            "body": revision.body, "resolved": revision.resolved,
+            "requested_by": requester.name if requester else None,
+            "created_at": revision.created_at,
+        })
+    return output
