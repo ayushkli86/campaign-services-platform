@@ -6,3 +6,7 @@ node_modules/
 uploads/
 .pytest_cache/
 *.tsbuildinfo
+
+*.db
+*.sqlite
+*.sqlite3
