@@ -146,6 +146,7 @@ def create_invoice(data: InvoiceIn, db: Session = Depends(get_db),
     record(db, user, "invoice_created", "invoice", inv.id, "", inv.public_id)
     notify(db, req.client_id, "Invoice issued", f"Invoice {inv.public_id} totals NPR {total}.",
            kind="invoice", request_id=req.id)
+    publish(db, req, "request.finance_updated", user, audiences=("client", "admin"))
     db.commit()
     db.refresh(inv)
     return _invoice_out(inv)
@@ -197,6 +198,9 @@ def record_payment(invoice_id: int, data: PaymentIn, db: Session = Depends(get_d
     record(db, user, "payment_recorded", "payment", p.id, inv.amount_paid - data.amount, inv.amount_paid)
     notify(db, inv.client_id, "Payment recorded", f"NPR {data.amount} recorded against {inv.public_id}.",
            kind="payment", request_id=inv.request_id)
+    req = db.get(ServiceRequest, inv.request_id)
+    if req:
+        publish(db, req, "request.finance_updated", user, audiences=("client", "admin"))
     db.commit()
     return {"id": p.id, "public_id": p.public_id, "amount": p.amount,
             "amount_paid": inv.amount_paid, "balance": max(0, inv.total - inv.amount_paid),
@@ -219,6 +223,12 @@ def record_refund(payment_id: int, data: RefundIn, db: Session = Depends(get_db)
     inv.amount_paid = max(0, inv.amount_paid - data.amount)
     inv.status = "unpaid" if inv.amount_paid == 0 else "partial"
     record(db, user, "refund_recorded", "refund", r.id, "", data.amount)
+    req = db.get(ServiceRequest, inv.request_id)
+    if req:
+        notify(db, inv.client_id, "Refund recorded",
+               f"A refund of NPR {data.amount} was recorded against {inv.public_id}.",
+               kind="payment", request_id=req.id)
+        publish(db, req, "request.finance_updated", user, audiences=("client", "admin"))
     db.commit()
     return {"id": r.id, "amount": r.amount, "invoice_status": inv.status}
 

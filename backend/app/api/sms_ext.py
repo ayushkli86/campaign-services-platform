@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import record
 from app.db import get_db
+from app.events import publish
 from app.models import Message, SMSCampaign, ServiceRequest, User
 from app.security import current_user, require_roles
 from app.sms_estimate import estimate_sms
@@ -25,6 +26,17 @@ def _client_campaign(db, campaign_id, user_id):
     if not c or not req or req.client_id != user_id:
         raise HTTPException(404, "Campaign not found")
     return c
+
+
+def _notify_campaign_change(db, campaign, user, status, title, body):
+    """Notify the owning client and publish a live event for a campaign decision."""
+    req = db.get(ServiceRequest, campaign.request_id) if campaign else None
+    if not req:
+        return
+    notify(db, req.client_id, title, body.format(public_id=req.public_id),
+           kind="sms", request_id=req.id)
+    publish(db, req, "campaign.status_updated", user,
+            audiences=("client", "admin"), status=status, raw_status=True)
 
 
 def _campaign_out(c):
@@ -111,6 +123,8 @@ def pause_campaign(campaign_id: int, db: Session = Depends(get_db),
         if m.status in {"queued", "submitting"}:
             m.status = "paused"
     record(db, user, "sms_paused", "sms_campaign", c.id)
+    _notify_campaign_change(db, c, user, c.status, "Campaign paused",
+                            "Campaign for {public_id} was paused.")
     db.commit()
     return {"status": "paused", "note": "Only unsent recipients were paused."}
 
@@ -126,6 +140,8 @@ def cancel_campaign(campaign_id: int, db: Session = Depends(get_db),
         if m.status in {"queued", "submitting", "paused"}:
             m.status = "cancelled"
     record(db, user, "sms_cancelled", "sms_campaign", c.id)
+    _notify_campaign_change(db, c, user, c.status, "Campaign cancelled",
+                            "Campaign for {public_id} was cancelled.")
     db.commit()
     return {"status": "cancelled", "note": "Only unsent recipients were cancelled."}
 
@@ -159,10 +175,8 @@ def reconcile(campaign_id: int, data: ReconcileIn, db: Session = Depends(get_db)
     c.status = data.status
     c.provider_response = {"reconciled_by": user.id, "results": data.results}
     record(db, user, "sms_reconciled", "sms_campaign", c.id, "unknown", data.status)
-    if c.request:
-        notify(db, c.request.client_id, "Campaign reconciled",
-               f"Campaign {c.request.public_id} status is now {data.status}.",
-               kind="sms", request_id=c.request_id)
+    _notify_campaign_change(db, c, user, c.status, "Campaign reconciled",
+                            "Campaign for {public_id} status is now " + data.status + ".")
     db.commit()
     return {"status": c.status, "recipients_updated": applied}
 

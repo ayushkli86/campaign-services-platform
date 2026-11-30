@@ -55,6 +55,14 @@ function messageFor(event: RealtimeEvent): string | null {
       return `Request${ref} was cancelled.`;
     case "request.revision_requested":
       return `Revision requested on request${ref}.`;
+    case "request.plan_updated":
+      return `Plan updated for request${ref}.`;
+    case "request.finance_updated":
+      return `Financial update on request${ref}.`;
+    case "campaign.status_updated":
+      return p.status
+        ? `Campaign for request${ref} is now ${p.status.replaceAll("_", " ")}.`
+        : `Campaign for request${ref} was updated.`;
     default:
       return null;
   }
@@ -101,7 +109,9 @@ export function RealtimeSync() {
         // The actor already sees their own change through their mutation.
         if (uid != null && event.actor_id === uid) continue;
         const message = messageFor(event);
-        if (message) toastRef.current.push(message, "info");
+        if (message) {
+          toastRef.current.push(message, event.type === "request.completed" ? "success" : "info");
+        }
       }
     },
     [uid],

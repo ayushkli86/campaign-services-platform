@@ -177,6 +177,10 @@ def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db)
     notify(db, req.client_id, f"Status updated: {next_label}",
            f"{req.public_id} moved from {previous_label} to {next_label}.",
            kind="status", request_id=req.id)
+    if canonical_status(target) == "finished":
+        notify(db, req.client_id, "Work completed",
+               f"{req.public_id} is complete. Your final deliverables are ready in the portal.",
+               kind="completed", request_id=req.id)
     publish(db, req, event_type_for_status(target), user,
             audiences=("client", "admin"), status=target)
     db.commit()
@@ -207,6 +211,10 @@ def plan_request(request_id: int, data: PlanIn, db: Session = Depends(get_db), u
         req.requested_deadline = data.deadline[:40] or None
     record_plan = f"priority={req.priority}; deadline={req.requested_deadline or '-'}"
     audit(db,user,"plan_updated","service_request",req.id,"",record_plan)
+    notify(db, req.client_id, "Request plan updated",
+           f"{req.public_id}: priority {req.priority}, deadline {req.requested_deadline or 'not set'}.",
+           kind="plan", request_id=req.id)
+    publish(db, req, "request.plan_updated", user, audiences=("client", "admin"))
     db.commit()
     return {"priority":req.priority,"deadline":req.requested_deadline}
 
@@ -252,6 +260,13 @@ def approve_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(r
     if c.status != "awaiting_review": raise HTTPException(409,"Campaign is not awaiting review")
     c.status="approved"
     audit(db,user,"sms_campaign_approved","sms_campaign",c.id,"awaiting_review","approved")
+    req = db.get(ServiceRequest, c.request_id)
+    if req:
+        notify(db, req.client_id, "Campaign approved",
+               f"Campaign for {req.public_id} was approved. Sending has not started.",
+               kind="sms", request_id=req.id)
+        publish(db, req, "campaign.status_updated", user,
+                audiences=("client", "admin"), status=c.status, raw_status=True)
     db.commit()
     return {"status":"approved","message":"Approved only. Sending has not started."}
 
@@ -265,6 +280,10 @@ async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Dep
     c.status="submitting"
     from datetime import datetime, timezone
     c.execution_started_at=datetime.now(timezone.utc)
+    req = db.get(ServiceRequest, c.request_id)
+    if req:
+        publish(db, req, "campaign.status_updated", user,
+                audiences=("client", "admin"), status=c.status, raw_status=True)
     db.commit()
     try:
         result=await AakashSMS().send(c.recipients,c.message_text)
@@ -274,6 +293,12 @@ async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Dep
             if recipient.status == "queued":
                 recipient.status = "submitted"
         audit(db,user,"sms_submitted","sms_campaign",c.id,"approved","submitted")
+        if req:
+            notify(db, req.client_id, "Campaign submitted",
+                   f"Campaign for {req.public_id} was sent to the provider. Delivery is not yet confirmed.",
+                   kind="sms", request_id=req.id)
+            publish(db, req, "campaign.status_updated", user,
+                    audiences=("client", "admin"), status=c.status, raw_status=True)
         db.commit()
         return {"status":"submitted","provider_response":result,"note":"Submission accepted/returned by provider; delivery is not confirmed."}
     except Exception as exc:
@@ -283,6 +308,12 @@ async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Dep
                 recipient.status = "unknown"
         c.provider_response={"error_type":type(exc).__name__,"message":"Submission outcome may be unknown; manual provider reconciliation required."}
         audit(db,user,"sms_submission_unknown","sms_campaign",c.id,"submitting","unknown","unknown")
+        if req:
+            notify(db, req.client_id, "Campaign status uncertain",
+                   f"Campaign for {req.public_id} needs provider reconciliation before delivery is known.",
+                   kind="sms", request_id=req.id)
+            publish(db, req, "campaign.status_updated", user,
+                    audiences=("client", "admin"), status=c.status, raw_status=True)
         db.commit()
         raise HTTPException(502,"SMS submission outcome is unknown. Do not retry until reconciled with provider.")
 

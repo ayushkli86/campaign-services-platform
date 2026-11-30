@@ -144,3 +144,113 @@ def test_event_feed_requires_authentication(client):
     assert response.status_code == 401
     response = client.get("/api/v1/events/cursor")
     assert response.status_code == 401
+
+
+def test_admin_finish_sends_work_completed_notification_and_event(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventfinish")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+
+    started = client.post(
+        f"/api/v1/admin/requests/{created['id']}/status",
+        headers=auth(admin_token), json={"status": "working"},
+    )
+    assert started.status_code == 200, started.text
+    before = _cursor(client, client_token)
+
+    finished = client.post(
+        f"/api/v1/admin/requests/{created['id']}/status",
+        headers=auth(admin_token), json={"status": "finished"},
+    )
+    assert finished.status_code == 200, finished.text
+
+    notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
+    assert any(n["title"] == "Work completed" and n["request_id"] == created["id"]
+               and n["kind"] == "completed" for n in notes)
+
+    events = [e for e in _events(client, client_token, before)["events"]
+              if e["request_id"] == created["id"]]
+    assert [e["type"] for e in events] == ["request.completed"]
+    assert events[0]["payload"]["status"] == "finished"
+
+
+def test_admin_plan_decision_publishes_event_and_notifies_client(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventplan")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+    before = _cursor(client, client_token)
+
+    response = client.post(
+        f"/api/v1/admin/requests/{created['id']}/plan",
+        headers=auth(admin_token), json={"priority": "high", "deadline": "2026-12-31"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["priority"] == "high"
+
+    events = [e for e in _events(client, client_token, before)["events"]
+              if e["request_id"] == created["id"]]
+    assert [e["type"] for e in events] == ["request.plan_updated"]
+
+    notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
+    assert any(n["title"] == "Request plan updated" for n in notes)
+
+
+def test_admin_finance_decisions_publish_events(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventfinance")
+    client_token = login(client, email, password)
+    created = _create(client, client_token)
+    before = _cursor(client, client_token)
+
+    invoice = client.post("/api/v1/admin/invoices", headers=auth(admin_token), json={
+        "request_id": created["id"],
+        "items": [{"description": "Service fee", "quantity": 1, "unit_price": 1000}],
+    })
+    assert invoice.status_code == 201, invoice.text
+    payment = client.post(
+        f"/api/v1/admin/invoices/{invoice.json()['id']}/payments",
+        headers=auth(admin_token), json={"invoice_id": invoice.json()["id"], "amount": 500},
+    )
+    assert payment.status_code == 201, payment.text
+
+    events = [e for e in _events(client, client_token, before)["events"]
+              if e["request_id"] == created["id"]]
+    assert [e["type"] for e in events] == ["request.finance_updated"] * 2
+    assert not SENSITIVE_KEYS & events[0]["payload"].keys()
+
+
+def test_admin_campaign_approval_publishes_event_and_notifies_client(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "eventcampaign")
+    client_token = login(client, email, password)
+
+    submitted = client.post("/api/v1/client/sms-requests", headers=auth(client_token), json={
+        "title": "Live campaign update", "description": "No recipient data in events.",
+        "message_text": "Hello from the test suite",
+        "recipients": ["9841234567", "9851234567"],
+    })
+    assert submitted.status_code == 200, submitted.text
+    queue = client.get("/api/v1/admin/sms-queue", headers=auth(admin_token)).json()
+    campaign_id = next(c["id"] for c in reversed(queue)
+                       if c["request_id"] == submitted.json()["request_id"])
+    before = _cursor(client, client_token)
+
+    approved = client.post(f"/api/v1/admin/sms-campaigns/{campaign_id}/approve",
+                           headers=auth(admin_token))
+    assert approved.status_code == 200, approved.text
+
+    events = [e for e in _events(client, client_token, before)["events"]
+              if e["request_id"] == submitted.json()["request_id"]]
+    assert [e["type"] for e in events] == ["campaign.status_updated"]
+    # Campaign statuses must not be rewritten as request stages ("approved" != "working").
+    assert events[0]["payload"]["status"] == "approved"
+    assert "recipients" not in events[0]["payload"]
+
+    notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
+    assert any(n["title"] == "Campaign approved" for n in notes)

@@ -230,3 +230,19 @@ curl -s 'https://communicationportal.top/api/v1/events/cursor' \
 Limitations: updates arrive within roughly one poll interval rather than
 instantly; a very long browser outage is recovered by the visibility refresh
 and the safety polls. Multi-worker Redis fan-out is not used on this host.
+
+### In-app task notifications
+
+Every decision an admin or manager makes on a request writes a notification to
+the owning client and a live event to both audiences, in the same transaction:
+
+- request status changes (including a dedicated **Work completed** notice when
+  a request moves to `finished`)
+- assignment, quote, plan (priority/deadline), invoice, payment and refund
+- SMS campaign approval, execution, pause, cancellation and reconciliation
+- revision requests, deliverable uploads and new project messages
+
+Clients see the notification in **Client → Notifications** and on their
+dashboard; a toast also appears in the browser for events received while a tab
+is open. Admins see the same live events on queues, projects and the overview.
+The actor does not receive a duplicate toast for their own action.

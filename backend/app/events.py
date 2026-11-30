@@ -30,6 +30,9 @@ EVENT_TYPES = frozenset(
         "request.completed",
         "request.cancelled",
         "request.revision_requested",
+        "request.plan_updated",
+        "request.finance_updated",
+        "campaign.status_updated",
     }
 )
 
@@ -54,12 +57,17 @@ def publish(
     *,
     audiences: tuple[str, ...] = ("admin",),
     status: str | None = None,
+    raw_status: bool = False,
 ) -> int:
     """Stage event rows for the request. Caller must commit afterwards.
 
     The request version is bumped here so every published change carries a
     monotonically increasing version. Only an allowlisted payload is stored:
     never file paths, signed URLs, tokens, notes or recipient lists.
+
+    ``status`` is canonicalized by default for request workflow changes. Set
+    ``raw_status=True`` for campaign statuses, which use a separate vocabulary
+    (e.g. ``approved``) and must not be translated into a request stage.
     """
     if event_type not in EVENT_TYPES:
         raise ValueError(f"Unsupported realtime event type: {event_type}")
@@ -68,7 +76,7 @@ def publish(
 
     request.version = (request.version or 0) + 1
     event_id = uuid.uuid4().hex
-    current_status = canonical_status(status or request.status)
+    current_status = (status or request.status) if raw_status else canonical_status(status or request.status)
     payload = {
         "request_id": request.id,
         "public_id": request.public_id,
