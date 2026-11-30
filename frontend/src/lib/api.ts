@@ -80,10 +80,15 @@ export const api = {
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };
 
+/** The API returns absolute paths such as /api/v1/files/1/download. Never prefix them twice. */
+function signedUrl(url: string): string {
+  return url.startsWith("/api/") ? url : `${API_BASE}${url}`;
+}
+
 /** Files are private: resolve a signed URL, then fetch it with the bearer token. */
 export async function downloadAttachment(id: number): Promise<void> {
   const link = await api.get<{ url: string; filename: string; expires_in: number }>(`/files/${id}/url`);
-  const response = await fetch(`${API_BASE}${link.url}`, { headers: { Authorization: `Bearer ${token()}` } });
+  const response = await fetch(signedUrl(link.url), { headers: { Authorization: `Bearer ${token()}` } });
   if (!response.ok) throw new ApiError(response.status, `Could not download ${link.filename}`);
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
@@ -99,7 +104,7 @@ export async function downloadAttachment(id: number): Promise<void> {
 /** Fetch a private attachment as an authenticated inline blob for previews. Callers revoke the URL. */
 export async function attachmentPreviewUrl(id: number): Promise<{ url: string; revoke: () => void }> {
   const link = await api.get<{ url: string; filename: string }>(`/files/${id}/preview`);
-  const response = await fetch(`${API_BASE}${link.url}`, { headers: { Authorization: `Bearer ${token()}` } });
+  const response = await fetch(signedUrl(link.url), { headers: { Authorization: `Bearer ${token()}` } });
   if (!response.ok) throw new ApiError(response.status, `Could not preview ${link.filename}`);
   const url = URL.createObjectURL(await response.blob());
   return { url, revoke: () => URL.revokeObjectURL(url) };
