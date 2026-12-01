@@ -46,7 +46,7 @@ export default function AdminPayments() {
                 { key: "method", header: "Method", cell: (row) => row.method },
                 { key: "reference", header: "Reference", cell: (row) => row.reference || "—" },
                 { key: "date", header: "Date", cell: (row) => dateText(row.created_at) },
-                { key: "action", header: "Action", cell: (row) => <button className="text-sm font-semibold text-danger hover:underline" type="button" onClick={() => { setTarget(row); form.reset({ amount: Math.min(1, row.amount), reason: "" }); }}>Refund</button> },
+                { key: "action", header: "Action", cell: (row) => <button className="text-sm font-semibold text-danger hover:underline" type="button" onClick={() => { setTarget(row); form.reset({ amount: row.amount, reason: "" }); }}>Refund</button> },
               ]}
             />
           )}
@@ -69,7 +69,7 @@ export default function AdminPayments() {
         {target && (
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <Field label="Refund amount" error={form.formState.errors.amount?.message}>
-              <input className="cs-input" type="number" min={1} {...form.register("amount", { valueAsNumber: true })} />
+              <input className="cs-input" type="number" min={1} max={target.amount} {...form.register("amount", { valueAsNumber: true })} />
             </Field>
             <Field label="Reason" error={form.formState.errors.reason?.message}>
               <input className="cs-input" {...form.register("reason")} />

@@ -153,6 +153,46 @@ export function PageHeader({
   );
 }
 
+export function SectionCard({
+  title,
+  description,
+  actions,
+  children,
+  padded = true,
+  className = "",
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  padded?: boolean;
+  className?: string;
+}) {
+  return (
+    <section className={`cs-panel ${className}`}>
+      {(title || actions) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+          <div className="min-w-0">
+            {title && <h2 className="font-display font-bold">{title}</h2>}
+            {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+          </div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+      )}
+      <div className={padded ? "p-5" : ""}>{children}</div>
+    </section>
+  );
+}
+
+export function FilterBar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-col gap-3 rounded-lg border border-line bg-white p-3 shadow-panel sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-1 flex-wrap items-end gap-3">{children}</div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
 export function StatCard({ label: cardLabel, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="cs-panel p-4">

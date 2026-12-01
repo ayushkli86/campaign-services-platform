@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { BadgeCheck, Building2, Mail, Save, ShieldCheck } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import type { Profile } from "../lib/types";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../components/Toast";
-import { ConfirmDialog, Field, PageHeader, StatusBadge } from "../components/ui";
+import { ConfirmDialog, Field, PageHeader, SectionCard, StatusBadge } from "../components/ui";
 import { QueryPanel } from "../components/QueryPanel";
+import { dateText, label } from "../lib/format";
 
 const profileSchema = z.object({
   name: z.string().min(2, "Enter your name").max(160),
@@ -17,6 +19,12 @@ const profileSchema = z.object({
   organization: z.string().max(160).default(""),
 });
 type ProfileValues = z.infer<typeof profileSchema>;
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
 
 export default function ClientProfile() {
   const toast = useToast();
@@ -56,41 +64,118 @@ export default function ClientProfile() {
 
   return (
     <>
-      <PageHeader eyebrow="Client portal" title="Profile" description="Keep your contact details current for project communications." />
+      <PageHeader
+        eyebrow="Client portal"
+        title="Profile"
+        description="Keep your contact details current for project communications."
+      />
       <QueryPanel query={profile}>
-        {(data) => {
-          return (
-            <div className="grid gap-5 lg:grid-cols-[1.4fr_0.6fr]">
-              <form
-                className="cs-panel space-y-4 p-6"
-                onSubmit={form.handleSubmit((values) => save.mutate(values))}
-              >
+        {(data) => (
+          <div className="grid gap-5 lg:grid-cols-[1.5fr_0.9fr]">
+            <SectionCard
+              title="Contact details"
+              description="Shown on invoices and used by the team to reach you"
+            >
+              <form className="space-y-4" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Name" error={form.formState.errors.name?.message}>
-                    <input className="cs-input" {...form.register("name")} />
+                    <input className="cs-input" autoComplete="name" {...form.register("name")} />
                   </Field>
                   <Field label="Organization" error={form.formState.errors.organization?.message}>
-                    <input className="cs-input" {...form.register("organization")} />
+                    <input className="cs-input" autoComplete="organization" {...form.register("organization")} />
                   </Field>
                 </div>
-                <Field label="Phone" error={form.formState.errors.phone?.message}>
-                  <input className="cs-input" {...form.register("phone")} />
+                <Field label="Phone" error={form.formState.errors.phone?.message} hint="Include the country code if the team may call you.">
+                  <input className="cs-input" autoComplete="tel" {...form.register("phone")} />
                 </Field>
                 <Field label="Address" error={form.formState.errors.address?.message}>
-                  <textarea className="cs-input min-h-24" {...form.register("address")} />
+                  <textarea className="cs-input min-h-24" autoComplete="street-address" {...form.register("address")} />
                 </Field>
-                <button className="cs-btn-primary" type="submit" disabled={save.isPending}>Save profile</button>
+                <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                  <button className="cs-btn-primary" type="submit" disabled={save.isPending}>
+                    <Save size={15} />
+                    {save.isPending ? "Saving…" : "Save changes"}
+                  </button>
+                  <button
+                    className="cs-btn-secondary"
+                    type="button"
+                    disabled={save.isPending}
+                    onClick={() => form.reset({
+                      name: data.name,
+                      phone: data.phone || "",
+                      address: data.address || "",
+                      organization: data.organization || "",
+                    })}
+                  >
+                    Reset
+                  </button>
+                  {form.formState.isDirty && <span className="text-xs text-muted">Unsaved changes</span>}
+                </div>
               </form>
-              <aside className="cs-panel h-fit p-6">
-                <p className="cs-label">Account</p>
-                <p className="text-sm">{data.email}</p>
-                <div className="mt-3"><StatusBadge value={data.email_verified ? "verified" : "unverified"} /></div>
-                <p className="mt-4 text-xs text-muted">Role: {data.role}</p>
-                <button type="button" className="cs-btn-secondary mt-5" onClick={() => setConfirm(true)}>Request email verification</button>
-              </aside>
+            </SectionCard>
+
+            <div className="grid h-fit gap-5">
+              <SectionCard title="Account" description="Sign-in and verification status">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-50 font-display text-base font-bold text-brand-700 ring-1 ring-brand-100">
+                    {initials(data.name)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-display font-bold">{data.name}</p>
+                    <p className="truncate text-xs text-muted">{label(data.role)}</p>
+                  </div>
+                </div>
+
+                <dl className="mt-5 space-y-3 text-sm">
+                  <div className="flex items-start gap-2">
+                    <Mail size={15} className="mt-0.5 shrink-0 text-muted" />
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted">Email</dt>
+                      <dd className="truncate">{data.email}</dd>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <Building2 size={15} className="mt-0.5 shrink-0 text-muted" />
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted">Organization</dt>
+                      <dd className="truncate">{data.organization || "Not set"}</dd>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <ShieldCheck size={15} className="mt-0.5 shrink-0 text-muted" />
+                    <div>
+                      <dt className="text-xs text-muted">Email verification</dt>
+                      <dd className="mt-1">
+                        <StatusBadge value={data.email_verified ? "verified" : "unverified"} />
+                      </dd>
+                    </div>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Member since</dt>
+                    <dd className="mt-0.5">{dateText(data.created_at)}</dd>
+                  </div>
+                </dl>
+
+                {!data.email_verified && (
+                  <button
+                    type="button"
+                    className="cs-btn-secondary mt-5 w-full"
+                    disabled={requestVerification.isPending}
+                    onClick={() => setConfirm(true)}
+                  >
+                    <BadgeCheck size={15} />
+                    Request email verification
+                  </button>
+                )}
+              </SectionCard>
+
+              <div className="rounded-lg border border-line bg-slate-50/70 p-4 text-xs leading-relaxed text-muted">
+                Your details are only used for project communication, invoices and account recovery. The team never
+                sees passwords, and internal notes stay hidden from the client portal.
+              </div>
             </div>
-          );
-        }}
+          </div>
+        )}
       </QueryPanel>
       <ConfirmDialog
         open={confirm}

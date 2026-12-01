@@ -1,12 +1,52 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  Activity,
+  ArrowRight,
+  Bell,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  FileText,
+  Mail,
+  MessageSquare,
+  MessageSquareText,
+  PackageCheck,
+  Paperclip,
+  Receipt,
+  RotateCcw,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
-import { dateText, label } from "../lib/format";
+import { dateText, label, relativeTime } from "../lib/format";
 import type { AppNotification } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
-import { ConfirmDialog, EmptyState, PageHeader, StatusBadge } from "../components/ui";
+import { ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
+
+const kindMeta: Record<string, { icon: LucideIcon; tone: string }> = {
+  request: { icon: ClipboardList, tone: "bg-sky-50 text-sky-700 ring-sky-100" },
+  status: { icon: Activity, tone: "bg-indigo-50 text-indigo-700 ring-indigo-100" },
+  plan: { icon: CalendarClock, tone: "bg-slate-100 text-slate-600 ring-slate-200" },
+  completed: { icon: CheckCircle2, tone: "bg-emerald-50 text-emerald-700 ring-emerald-100" },
+  message: { icon: MessageSquare, tone: "bg-violet-50 text-violet-700 ring-violet-100" },
+  sms: { icon: MessageSquareText, tone: "bg-sky-50 text-sky-700 ring-sky-100" },
+  file: { icon: Paperclip, tone: "bg-amber-50 text-amber-700 ring-amber-100" },
+  deliverable: { icon: PackageCheck, tone: "bg-emerald-50 text-emerald-700 ring-emerald-100" },
+  revision: { icon: RotateCcw, tone: "bg-orange-50 text-orange-700 ring-orange-100" },
+  quotation: { icon: FileText, tone: "bg-indigo-50 text-indigo-700 ring-indigo-100" },
+  invoice: { icon: Receipt, tone: "bg-amber-50 text-amber-700 ring-amber-100" },
+  payment: { icon: Wallet, tone: "bg-emerald-50 text-emerald-700 ring-emerald-100" },
+  contact: { icon: Mail, tone: "bg-sky-50 text-sky-700 ring-sky-100" },
+  info: { icon: Bell, tone: "bg-slate-100 text-slate-600 ring-slate-200" },
+};
+
+function kindFor(kind: string) {
+  return kindMeta[kind] ?? kindMeta.info;
+}
 
 export default function ClientNotifications() {
   const toast = useToast();
@@ -31,47 +71,172 @@ export default function ClientNotifications() {
     },
   );
 
+  const loaded = notifications.data;
+  const rows = loaded ?? [];
+  const unreadCount = unreadOnly ? rows.length : rows.filter((item) => !item.is_read).length;
+  const hasUnread = loaded ? unreadCount > 0 : false;
+  const totalCount = unreadOnly ? null : rows.length;
+
   return (
     <>
       <PageHeader
         eyebrow="Client portal"
         title="Notifications"
         description="Updates about quotations, files, messages and campaigns."
-        actions={<button className="cs-btn-secondary" type="button" onClick={() => setConfirmAll(true)}>Mark all as read</button>}
+        actions={
+          <button
+            className="cs-btn-secondary"
+            type="button"
+            disabled={!hasUnread || markAll.isPending}
+            onClick={() => setConfirmAll(true)}
+          >
+            <Check size={15} />
+            Mark all as read
+          </button>
+        }
       />
-      <div className="mb-4 flex items-center gap-2 text-sm">
-        <input id="unread" type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} />
-        <label htmlFor="unread">Unread only</label>
-      </div>
-      <QueryPanel query={notifications} empty={<EmptyState title="No notifications" description="There are no notifications to show." />}>
-        {(rows) => (
-          <div className="grid gap-3">
-            {rows.map((item) => (
-              <article key={item.id} className={`cs-panel p-5 ${item.is_read ? "" : "border-l-4 border-l-brand-600"}`}>
-                <div className="flex flex-wrap items-center gap-3">
-                  <StatusBadge value={item.is_read ? "read" : "unread"} />
-                  <span className="text-xs text-muted">{label(item.kind)} · {dateText(item.created_at)}</span>
-                </div>
-                <h2 className="mt-3 font-display font-bold">{item.title}</h2>
-                {item.body && <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{item.body}</p>}
-                {item.request_id && (
-                  <Link className="mt-2 inline-block text-sm font-semibold text-brand-600" to={`/client/projects/${item.request_id}`}>
-                    View request →
-                  </Link>
-                )}
-                {!item.is_read && (
-                  <button className="cs-btn-ghost mt-2" type="button" onClick={() => markRead.mutate(item.id)}>Mark as read</button>
-                )}
-              </article>
-            ))}
+
+      <section className="cs-panel overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            className="inline-flex w-fit rounded-md border border-line bg-slate-50 p-0.5"
+            role="tablist"
+            aria-label="Filter notifications"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!unreadOnly}
+              className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                unreadOnly ? "text-muted hover:text-ink" : "bg-white text-ink shadow-sm"
+              }`}
+              onClick={() => setUnreadOnly(false)}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={unreadOnly}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                unreadOnly ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+              }`}
+              onClick={() => setUnreadOnly(true)}
+            >
+              Unread
+              {unreadCount > 0 && (
+                <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold leading-4 text-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
+            </button>
           </div>
-        )}
-      </QueryPanel>
+          <p className="text-xs text-muted">
+            {totalCount === null
+              ? `${rows.length} unread notification${rows.length === 1 ? "" : "s"}`
+              : `${totalCount} notification${totalCount === 1 ? "" : "s"} · ${unreadCount} unread`}
+          </p>
+        </div>
+
+        <QueryPanel query={notifications}>
+          {(list) =>
+            list.length === 0 ? (
+              <EmptyState
+                title={unreadOnly ? "You're all caught up" : "No notifications yet"}
+                description={
+                  unreadOnly
+                    ? "There are no unread notifications right now."
+                    : "Updates about your requests, files and messages will appear here."
+                }
+                action={
+                  unreadOnly ? (
+                    <button className="cs-btn-secondary" type="button" onClick={() => setUnreadOnly(false)}>
+                      View all notifications
+                    </button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <ul className="divide-y divide-line">
+                {list.map((item) => {
+                  const meta = kindFor(item.kind);
+                  const Icon = meta.icon;
+                  return (
+                    <li
+                      key={item.id}
+                      className={`relative flex gap-3 px-4 py-4 transition-colors hover:bg-slate-50/70 sm:gap-4 sm:px-5 ${
+                        item.is_read ? "" : "bg-brand-50/40"
+                      }`}
+                    >
+                      {!item.is_read && (
+                        <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-brand-600" />
+                      )}
+                      <span
+                        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-1 ${meta.tone}`}
+                      >
+                        <Icon size={16} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="font-display text-sm font-bold leading-snug text-ink">{item.title}</h3>
+                            <p className="mt-0.5 text-xs text-muted">
+                              <span className="font-medium text-slate-500">{label(item.kind)}</span>
+                              <span className="mx-1.5" aria-hidden>
+                                ·
+                              </span>
+                              <span title={dateText(item.created_at)}>{relativeTime(item.created_at)}</span>
+                            </p>
+                          </div>
+                          {!item.is_read && (
+                            <span
+                              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-600"
+                              role="img"
+                              aria-label="Unread"
+                            />
+                          )}
+                        </div>
+                        {item.body && (
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{item.body}</p>
+                        )}
+                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                          {item.request_id && (
+                            <Link
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
+                              to={`/client/projects/${item.request_id}`}
+                            >
+                              View request
+                              <ArrowRight size={13} />
+                            </Link>
+                          )}
+                          {!item.is_read && (
+                            <button
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                              type="button"
+                              disabled={markRead.isPending}
+                              onClick={() => markRead.mutate(item.id)}
+                            >
+                              <Check size={13} />
+                              Mark as read
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          }
+        </QueryPanel>
+      </section>
+
       <ConfirmDialog
         open={confirmAll}
         title="Mark all notifications as read?"
         description="All unread notifications in your account will be marked read."
         confirmLabel="Mark all read"
+        busy={markAll.isPending}
         onClose={() => setConfirmAll(false)}
         onConfirm={() => { setConfirmAll(false); markAll.mutate(); }}
       />

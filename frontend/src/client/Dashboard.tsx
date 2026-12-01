@@ -1,9 +1,12 @@
 import { Link } from "react-router-dom";
+import { ArrowRight, Bell, ClipboardList, FileText, Wallet } from "lucide-react";
 import { useApiQuery } from "../lib/query";
 import type { AppNotification, Invoice, Project, Quotation } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
-import { DataTable, EmptyState, PageHeader, StatCard, StatusBadge } from "../components/ui";
-import { dateText, money } from "../lib/format";
+import { DataTable, EmptyState, PageHeader, SectionCard, StatCard, StatusBadge } from "../components/ui";
+import { dateText, money, relativeTime } from "../lib/format";
+
+const IN_PROGRESS = ["working", "internal_review", "client_review", "revision_requested", "on_hold"];
 
 export default function ClientDashboard() {
   const projects = useApiQuery<Project[]>(["client", "projects"], "/client/projects", undefined, true, true);
@@ -12,105 +15,234 @@ export default function ClientDashboard() {
   const notifications = useApiQuery<AppNotification[]>(
     ["client", "notifications"], "/client/notifications", { unread_only: true }, true, true,
   );
+  const pendingQuotes = (quotations.data ?? []).filter((quote) => quote.status === "sent");
+  const outstanding = (invoices.data ?? []).reduce((total, doc) => total + Number(doc.balance || 0), 0);
 
   return (
     <>
       <PageHeader
         eyebrow="Client portal"
         title="Dashboard"
-        description="A live view of your requests, quotations, invoices and unread notifications."
-        actions={<Link to="/client/request-service" className="cs-btn-primary">New request</Link>}
+        description="Your requests, decisions and invoices in one place."
+        actions={
+          <>
+            <Link to="/client/messages" className="cs-btn-secondary">Messages</Link>
+            <Link to="/client/request-service" className="cs-btn-primary">New request</Link>
+          </>
+        }
       />
+
+      {(pendingQuotes.length > 0 || outstanding > 0) && (
+        <div className="mb-5 grid gap-3 rounded-lg border border-amber-200 bg-amber-50/70 p-4 sm:grid-cols-2">
+          {pendingQuotes.length > 0 && (
+            <div className="flex items-start gap-3">
+              <FileText size={18} className="mt-0.5 shrink-0 text-amber-700" />
+              <div className="text-sm">
+                <p className="font-semibold text-amber-900">
+                  {pendingQuotes.length} quotation{pendingQuotes.length === 1 ? "" : "s"} waiting for you
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-amber-800">
+                  Review the price and accept or reject before work can begin.
+                </p>
+                <Link className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-amber-900 underline" to="/client/quotations">
+                  Review quotations
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+          )}
+          {outstanding > 0 && (
+            <div className="flex items-start gap-3 sm:border-l sm:border-amber-200 sm:pl-4">
+              <Wallet size={18} className="mt-0.5 shrink-0 text-amber-700" />
+              <div className="text-sm">
+                <p className="font-semibold text-amber-900">{money(outstanding)} outstanding</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-amber-800">
+                  Check your invoices for amounts due and payment status.
+                </p>
+                <Link className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-amber-900 underline" to="/client/invoices">
+                  View invoices
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <QueryPanel query={projects}>
         {(data) => (
           <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Total requests" value={data.length} />
-              <StatCard label="In progress" value={data.filter((item) => ["working", "internal_review", "client_review", "revision_requested", "on_hold"].includes(item.status)).length} />
-              <StatCard label="Completed" value={data.filter((item) => item.status === "finished").length} />
+              <StatCard label="Total requests" value={data.length} hint="All time" />
+              <StatCard
+                label="In progress"
+                value={data.filter((item) => IN_PROGRESS.includes(item.status)).length}
+                hint="Active work"
+              />
+              <StatCard
+                label="Completed"
+                value={data.filter((item) => item.status === "finished").length}
+                hint="Delivered"
+              />
               <QueryPanel query={notifications}>
-                {(notes) => <StatCard label="Unread notifications" value={notes.length} />}
+                {(notes) => (
+                  <StatCard
+                    label="Unread notifications"
+                    value={notes.length}
+                    hint={notes.length > 0 ? "Needs your attention" : "You're all caught up"}
+                  />
+                )}
               </QueryPanel>
             </div>
-            <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_0.6fr]">
-              <section className="cs-panel">
-                <div className="flex items-center justify-between border-b border-line px-5 py-4">
-                  <h2 className="font-display font-bold">Recent requests</h2>
-                  <Link to="/client/projects" className="text-sm font-semibold text-brand-600">View all</Link>
-                </div>
-                <div className="p-2">
-                  <DataTable
-                    rows={data.slice(0, 8)}
-                    emptyTitle="No requests yet"
-                    emptyDescription="Submit a service request to get started."
-                    rowKey={(row) => row.id}
-                    columns={[
-                      { key: "id", header: "Reference", cell: (row) => <span className="font-medium">{row.public_id}</span> },
-                      { key: "title", header: "Title", cell: (row) => row.title },
-                      { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
-                      { key: "created", header: "Created", cell: (row) => <span className="text-muted">{dateText(row.created_at)}</span> },
-                    ]}
-                  />
-                </div>
-              </section>
+
+            <div className="mt-6 grid gap-5 lg:grid-cols-[1.5fr_0.9fr]">
+              <SectionCard
+                title="Recent requests"
+                description="Your latest service requests"
+                actions={
+                  <Link className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:text-brand-700" to="/client/projects">
+                    View all
+                    <ArrowRight size={14} />
+                  </Link>
+                }
+                padded={false}
+              >
+                <DataTable
+                  rows={data.slice(0, 8)}
+                  emptyTitle="No requests yet"
+                  emptyDescription="Submit a service request to get started."
+                  rowKey={(row) => row.id}
+                  columns={[
+                    {
+                      key: "id",
+                      header: "Reference",
+                      cell: (row) => (
+                        <Link className="font-semibold text-brand-600 hover:text-brand-700" to={`/client/projects/${row.id}`}>
+                          {row.public_id}
+                        </Link>
+                      ),
+                    },
+                    {
+                      key: "title",
+                      header: "Title",
+                      cell: (row) => (
+                        <Link className="font-medium hover:text-brand-700" to={`/client/projects/${row.id}`}>
+                          {row.title}
+                        </Link>
+                      ),
+                    },
+                    { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
+                    { key: "created", header: "Created", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.created_at)}</span> },
+                  ]}
+                />
+              </SectionCard>
+
               <div className="grid gap-5">
-                <section className="cs-panel p-5">
-                  <h2 className="font-display font-bold">Pending quotations</h2>
+                <SectionCard
+                  title="Pending quotations"
+                  description="Waiting for your decision"
+                  actions={
+                    <Link className="text-sm font-semibold text-brand-600 hover:text-brand-700" to="/client/quotations">
+                      All
+                    </Link>
+                  }
+                >
                   <QueryPanel query={quotations} empty={<EmptyState title="No quotations" description="Quotations will appear here when issued." />}>
                     {(quotes) => {
                       const pending = quotes.filter((quote) => quote.status === "sent");
-                      if (pending.length === 0) return <EmptyState title="No quotations to decide" description="Nothing is waiting for your approval." />;
+                      if (pending.length === 0) {
+                        return <EmptyState title="Nothing to decide" description="No quotations are waiting for your approval." />;
+                      }
                       return (
-                        <div className="mt-3 grid gap-2">
+                        <ul className="grid gap-2">
                           {pending.map((quote) => (
-                            <Link key={quote.id} to="/client/quotations" className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm hover:border-brand-600">
-                              <span>{quote.public_id}</span>
-                              <span className="font-semibold">{money(quote.total, quote.currency)}</span>
-                            </Link>
+                            <li key={quote.id}>
+                              <Link
+                                to="/client/quotations"
+                                className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm transition-colors hover:border-brand-600 hover:bg-brand-50/40"
+                              >
+                                <span className="font-medium">{quote.public_id}</span>
+                                <span className="font-semibold">{money(quote.total, quote.currency)}</span>
+                              </Link>
+                            </li>
                           ))}
-                        </div>
+                        </ul>
                       );
                     }}
                   </QueryPanel>
-                </section>
-                <section className="cs-panel p-5">
-                  <h2 className="font-display font-bold">Outstanding balance</h2>
+                </SectionCard>
+
+                <SectionCard title="Outstanding balance" description="Across your invoices">
                   <QueryPanel query={invoices}>
-                    {(docs) => (
-                      <p className="mt-3 font-display text-2xl font-bold">
-                        {money(docs.reduce((total, doc) => total + Number(doc.balance || 0), 0))}
-                      </p>
-                    )}
+                    {(docs) => {
+                      const balance = docs.reduce((total, doc) => total + Number(doc.balance || 0), 0);
+                      const currency = docs[0]?.currency ?? "NPR";
+                      return (
+                        <>
+                          <p className={`font-display text-2xl font-bold ${balance > 0 ? "text-danger" : "text-brand-700"}`}>
+                            {money(balance, currency)}
+                          </p>
+                          <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted">
+                            <Wallet size={14} />
+                            {balance > 0 ? "Balance remaining" : "All invoices settled"}
+                          </p>
+                          <Link className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:text-brand-700" to="/client/invoices">
+                            View invoices
+                            <ArrowRight size={14} />
+                          </Link>
+                        </>
+                      );
+                    }}
                   </QueryPanel>
-                  <Link to="/client/invoices" className="mt-3 inline-block text-sm font-semibold text-brand-600">View invoices →</Link>
-                </section>
-                <section className="cs-panel p-5">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-display font-bold">Recent updates</h2>
-                    <Link to="/client/notifications" className="text-sm font-semibold text-brand-600">All</Link>
-                  </div>
+                </SectionCard>
+
+                <SectionCard
+                  title="Recent updates"
+                  description="Unread notifications"
+                  actions={
+                    <Link className="text-sm font-semibold text-brand-600 hover:text-brand-700" to="/client/notifications">
+                      All
+                    </Link>
+                  }
+                >
                   <QueryPanel query={notifications} empty={<EmptyState title="No unread updates" description="New status changes and messages will appear here." />}>
-                    {(notes) => notes.length === 0 ? (
-                      <EmptyState title="No unread updates" description="New status changes and messages will appear here." />
-                    ) : (
-                      <div className="mt-3 grid gap-2">
-                        {notes.slice(0, 4).map((note) => (
-                          <div key={note.id} className="rounded border border-line px-3 py-2 text-sm">
-                            <p className="font-medium">{note.title}</p>
-                            <p className="text-xs text-muted">{dateText(note.created_at)}</p>
-                            {note.request_id && (
-                              <Link className="mt-1 inline-block text-xs font-semibold text-brand-600" to={`/client/projects/${note.request_id}`}>
-                                View request →
-                              </Link>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {(notes) =>
+                      notes.length === 0 ? (
+                        <EmptyState title="No unread updates" description="New status changes and messages will appear here." />
+                      ) : (
+                        <ul className="grid gap-2">
+                          {notes.slice(0, 4).map((note) => (
+                            <li key={note.id} className="rounded border border-line px-3 py-2 text-sm">
+                              <p className="font-medium">{note.title}</p>
+                              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                                <Bell size={12} />
+                                <span title={dateText(note.created_at)}>{relativeTime(note.created_at)}</span>
+                              </p>
+                              {note.request_id && (
+                                <Link className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700" to={`/client/projects/${note.request_id}`}>
+                                  View request
+                                  <ArrowRight size={12} />
+                                </Link>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    }
                   </QueryPanel>
-                </section>
+                </SectionCard>
               </div>
             </div>
+
+            {data.length === 0 && (
+              <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-white p-4 text-sm text-muted shadow-panel">
+                <ClipboardList size={16} className="text-brand-600" />
+                <p>Start with a service request — the team will review it and follow up with a quotation.</p>
+                <Link className="font-semibold text-brand-600 hover:text-brand-700" to="/client/request-service">
+                  Request a service →
+                </Link>
+              </div>
+            )}
           </>
         )}
       </QueryPanel>

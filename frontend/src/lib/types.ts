@@ -138,6 +138,7 @@ export interface Invoice {
 
 export interface Payment {
   id: number;
+  type?: "payment" | "refund";
   public_id: string;
   invoice_id: number;
   amount: number;
