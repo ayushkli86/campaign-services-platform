@@ -60,6 +60,8 @@ def create_quotation(data: QuotationIn, db: Session = Depends(get_db),
                              line_total=item.quantity * item.unit_price))
     req.status = "client_review"
     req.quote_amount, req.quote_currency = total, "NPR"
+    # A replacement quotation must be decided on its own merits.
+    req.client_approved_quote = False
     record(db, user, "quotation_created", "quotation", q.id, req.status, "client_review")
     notify(db, req.client_id, "Quotation ready", f"Quotation {q.public_id} is awaiting your approval.",
            kind="quotation", request_id=req.id)
@@ -116,6 +118,8 @@ def reject_quotation(quotation_id: int, db: Session = Depends(get_db), user: Use
     q.status, q.decided_at = "rejected", datetime.now(timezone.utc)
     req = db.get(ServiceRequest, q.request_id)
     req.status = "awaiting_quote"
+    req.quote_amount = None
+    req.client_approved_quote = False
     record(db, user, "quotation_rejected", "quotation", q.id, "sent", "rejected")
     publish(db, req, "request.status_updated", user, audiences=("admin",), status=req.status)
     db.commit()
@@ -174,7 +178,7 @@ def client_invoices(db: Session = Depends(get_db), user: User = Depends(current_
 @router.get("/client/invoices/{invoice_id}")
 def client_invoice(invoice_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     inv = db.get(Invoice, invoice_id)
-    if not inv or (user.role == "client" and inv.client_id != user.id):
+    if not inv or user.role != "client" or inv.client_id != user.id:
         raise HTTPException(404, "Invoice not found")
     return _invoice_out(inv)
 
@@ -182,6 +186,8 @@ def client_invoice(invoice_id: int, db: Session = Depends(get_db), user: User = 
 @router.post("/admin/invoices/{invoice_id}/payments", status_code=201)
 def record_payment(invoice_id: int, data: PaymentIn, db: Session = Depends(get_db),
                    user: User = Depends(require_roles(*FINANCE))):
+    if data.invoice_id != invoice_id:
+        raise HTTPException(400, "Payment invoice_id must match the invoice in the path")
     inv = db.get(Invoice, invoice_id)
     if not inv:
         raise HTTPException(404, "Invoice not found")
@@ -244,11 +250,25 @@ def admin_payments(skip: int = 0, limit: int = Query(50, le=200),
 
 @router.get("/client/payments")
 def client_payments(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    rows = db.scalars(select(Payment).where(Payment.client_id == user.id)
-                      .order_by(Payment.created_at.desc())).all()
-    return [{"id": p.id, "public_id": p.public_id, "invoice_id": p.invoice_id,
-             "amount": p.amount, "method": p.method, "reference": p.reference,
-             "created_at": p.created_at} for p in rows]
+    payments = db.scalars(select(Payment).where(Payment.client_id == user.id)).all()
+    refunds = db.execute(
+        select(Refund, Payment).join(Payment, Refund.payment_id == Payment.id)
+        .where(Payment.client_id == user.id)
+    ).all()
+    rows = [
+        {"type": "payment", "id": p.id, "public_id": p.public_id, "invoice_id": p.invoice_id,
+         "amount": p.amount, "method": p.method, "reference": p.reference,
+         "created_at": p.created_at}
+        for p in payments
+    ]
+    rows += [
+        {"type": "refund", "id": r.id, "public_id": f"REF-{r.id:06d}", "invoice_id": p.invoice_id,
+         "amount": -r.amount, "method": "refund", "reference": r.reason,
+         "created_at": r.created_at}
+        for r, p in refunds
+    ]
+    rows.sort(key=lambda row: row["created_at"], reverse=True)
+    return rows
 
 
 @router.get("/admin/reports/finance")
@@ -257,7 +277,8 @@ def finance_report(period: str = "30d", start: str | None = None, end: str | Non
     lo, hi = window_bounds(period, start, end)
     payments = db.scalars(select(Payment).where(Payment.created_at >= lo, Payment.created_at <= hi)).all()
     invoices = db.scalars(select(Invoice)).all()
-    refunds = db.scalar(select(func.coalesce(func.sum(Refund.amount), 0))) or 0
+    refunds = db.scalar(select(func.coalesce(func.sum(Refund.amount), 0))
+                        .where(Refund.created_at >= lo, Refund.created_at <= hi)) or 0
     received = sum(p.amount for p in payments)
     rows = []
     for inv in invoices:

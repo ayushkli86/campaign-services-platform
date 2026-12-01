@@ -96,6 +96,21 @@ def make_user(role="client", email=None, password="A-Strong-Test-Password-123!")
     return user_id, email, password
 
 
+def clear_finance_records():
+    """Remove ledger rows so absolute money totals are deterministic per test."""
+    from app.models import (Invoice, InvoiceItem, Payment, Quotation,
+                            QuotationItem, Refund)
+
+    with TestSession() as db:
+        db.query(Refund).delete()
+        db.query(Payment).delete()
+        db.query(InvoiceItem).delete()
+        db.query(Invoice).delete()
+        db.query(QuotationItem).delete()
+        db.query(Quotation).delete()
+        db.commit()
+
+
 def expired_token(user_id):
     payload = {
         "sub": str(user_id),

@@ -90,6 +90,7 @@ def window_bounds(period: str, start: str | None, end: str | None):
                       now.replace(hour=0, minute=0, second=0, microsecond=0)),
         "7d": (now - timedelta(days=7), now),
         "30d": (now - timedelta(days=30), now),
+        "90d": (now - timedelta(days=90), now),
         "month": (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0), now),
     }
     if period == "previous_month":

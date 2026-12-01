@@ -1,4 +1,13 @@
-from conftest import auth, login, make_user, register
+import pytest
+
+from conftest import auth, clear_finance_records, login, make_user, register
+
+
+@pytest.fixture(autouse=True)
+def _clean_books():
+    """Keep absolute finance totals independent of other test modules."""
+    clear_finance_records()
+    yield
 
 
 def _setup(client):
@@ -58,7 +67,10 @@ def test_quotation_invoice_partial_payment_refund_and_reports(client):
     refreshed = client.get(f"/api/v1/client/invoices/{inv['id']}", headers=auth(client_token)).json()
     assert refreshed["amount_paid"] == 2500 and refreshed["balance"] == 2250
 
-    assert len(client.get("/api/v1/client/payments", headers=auth(client_token)).json()) == 2
+    history = client.get("/api/v1/client/payments", headers=auth(client_token)).json()
+    assert len(history) == 3
+    assert any(row["type"] == "refund" and row["amount"] == -500 for row in history)
+    assert sum(row["amount"] for row in history) == refreshed["amount_paid"]
     report = client.get("/api/v1/admin/reports/finance?period=30d", headers=auth(admin_token)).json()
     assert report["payments_received"] == 3000
     assert report["refunds"] == 500 and report["net_received"] == 2500

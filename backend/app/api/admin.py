@@ -235,8 +235,8 @@ def operations_report(period: str = "30d", start: str | None = None, end: str | 
                                                    ServiceRequest.created_at <= hi)).all()
     return {"period": period, "from": lo.isoformat(), "to": hi.isoformat(),
             "total_requests": len(rows),
-            "completed": sum(1 for r in rows if r.status == "completed"),
+            "completed": sum(1 for r in rows if canonical_status(r.status) == "finished"),
             "by_service": {t: sum(1 for r in rows if r.service_type == t)
                            for t in {r.service_type for r in rows}},
-            "by_status": {s: sum(1 for r in rows if r.status == s)
+            "by_status": {canonical_status(s): sum(1 for r in rows if canonical_status(r.status) == canonical_status(s))
                           for s in {r.status for r in rows}}}
