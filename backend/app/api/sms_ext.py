@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.audit import record
 from app.db import get_db
+from app.config import settings
 from app.events import publish
-from app.models import Message, SMSCampaign, ServiceRequest, User
+from app.models import Message, SMSCampaign, ServiceRequest, SystemSetting, User
 from app.security import current_user, require_roles
 from app.sms_estimate import estimate_sms
 from app.utils import normalize_nepali_phone, notify
@@ -181,7 +182,84 @@ def reconcile(campaign_id: int, data: ReconcileIn, db: Session = Depends(get_db)
     return {"status": c.status, "recipients_updated": applied}
 
 
+class SmsGatewayIn(BaseModel):
+    protocol: str | None = None
+    ip: str | None = None
+    port: str | None = None
+    token: str | None = None
+
+
+def _gateway_setting(db: Session, key: str, value: str, user_id: int):
+    row = db.scalar(select(SystemSetting).where(SystemSetting.key == key))
+    if row:
+        row.value = value
+        row.updated_by = user_id
+    else:
+        db.add(SystemSetting(key=key, value=value, updated_by=user_id))
+
+
+@router.get("/admin/sms-gateway")
+def get_sms_gateway(db: Session = Depends(get_db),
+                    user: User = Depends(require_roles("admin", "super_admin"))):
+    from app.aakashsms import get_sms_gateway_config
+
+    rows = {r.key: r.value for r in db.scalars(select(SystemSetting)).all()}
+    protocol = (rows.get("sms_gateway_protocol") or "https").lower()
+    ip = rows.get("sms_gateway_ip") or ""
+    port = rows.get("sms_gateway_port") or ""
+    token = rows.get("sms_gateway_token") or ""
+    base_url, effective_token = get_sms_gateway_config(db)
+    return {
+        "protocol": protocol,
+        "ip": ip,
+        "port": port,
+        "token_configured": bool(effective_token),
+        "enabled": bool(effective_token and (ip or settings.aakash_sms_base_url)),
+        "base_url": base_url,
+    }
+
+
+@router.patch("/admin/sms-gateway")
+def update_sms_gateway(data: SmsGatewayIn, db: Session = Depends(get_db),
+                      user: User = Depends(require_roles("admin", "super_admin"))):
+    from app.aakashsms import get_sms_gateway_config
+
+    if data.protocol is not None:
+        protocol = data.protocol.strip().lower()
+        if protocol not in {"http", "https"}:
+            raise HTTPException(400, "Protocol must be http or https")
+        _gateway_setting(db, "sms_gateway_protocol", protocol, user.id)
+    if data.ip is not None:
+        ip = data.ip.strip()
+        if ip and (" " in ip or "/" in ip):
+            raise HTTPException(400, "Gateway IP or URL must not contain spaces or paths")
+        _gateway_setting(db, "sms_gateway_ip", ip, user.id)
+    if data.port is not None:
+        port = data.port.strip()
+        if port and not port.isdigit():
+            raise HTTPException(400, "Port must be numeric")
+        _gateway_setting(db, "sms_gateway_port", port, user.id)
+    if data.token is not None and data.token.strip():
+        _gateway_setting(db, "sms_gateway_token", data.token.strip(), user.id)
+
+    db.commit()
+    record(db, user, "sms_gateway_updated", "system_setting", 0)
+    db.commit()
+
+    rows = {r.key: r.value for r in db.scalars(select(SystemSetting)).all()}
+    base_url, effective_token = get_sms_gateway_config(db)
+    return {
+        "protocol": (rows.get("sms_gateway_protocol") or "https").lower(),
+        "ip": rows.get("sms_gateway_ip") or "",
+        "port": rows.get("sms_gateway_port") or "",
+        "token_configured": bool(effective_token),
+        "enabled": bool(effective_token and ((rows.get("sms_gateway_ip") or "").strip() or settings.aakash_sms_base_url)),
+        "base_url": base_url,
+    }
+
+
 @router.get("/admin/sms/batches")
 def sms_batches(db: Session = Depends(get_db), user: User = Depends(require_roles(*MANAGE))):
     rows = db.scalars(select(SMSCampaign).order_by(SMSCampaign.created_at.desc()).limit(200)).all()
     return [_campaign_out(c) for c in rows]
+

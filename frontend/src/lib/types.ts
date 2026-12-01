@@ -57,6 +57,15 @@ export interface SmsProviderStatus {
   message?: string;
 }
 
+export interface SmsGatewayConfig {
+  protocol: "http" | "https";
+  ip: string;
+  port: string;
+  token_configured: boolean;
+  enabled: boolean;
+  base_url: string;
+}
+
 export interface Profile {
   id: number;
   name: string;

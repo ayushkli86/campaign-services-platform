@@ -286,7 +286,11 @@ async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Dep
                 audiences=("client", "admin"), status=c.status, raw_status=True)
     db.commit()
     try:
-        result=await AakashSMS().send(c.recipients,c.message_text)
+        try:
+            provider = AakashSMS.from_db(db)
+        except AttributeError:
+            provider = AakashSMS()
+        result = await provider.send(c.recipients, c.message_text)
         c.provider_response=result
         c.status="submitted"  # Provider acceptance is not delivery confirmation.
         for recipient in db.scalars(select(Message).where(Message.campaign_id == c.id)).all():
@@ -325,8 +329,11 @@ def audit_logs(db:Session=Depends(get_db), user:User=Depends(require_roles("admi
              "result":x.result,"created_at":x.created_at} for x in rows]
 
 @app.get("/api/v1/admin/aakashsms/credits")
-async def credits(user:User=Depends(require_roles("admin"))):
-    provider = AakashSMS()
+async def credits(db: Session = Depends(get_db), user:User=Depends(require_roles("admin"))):
+    try:
+        provider = AakashSMS.from_db(db)
+    except AttributeError:
+        provider = AakashSMS()
     if not provider.token:
         return {"enabled": False, "status": "disabled",
                 "message": "AakashSMS token is not configured; live sending and credit checks are disabled"}
