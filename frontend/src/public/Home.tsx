@@ -25,8 +25,9 @@ export default function Home() {
 
   return (
     <div className="bg-white text-ink">
-      <section className="border-b border-line">
-        <div className="cs-container grid gap-12 py-20 lg:grid-cols-[1.05fr_0.95fr] lg:py-28">
+      <section className="relative border-b border-line">
+        <div className="absolute inset-0 bg-[url('/tech-hero.jpg')] bg-cover bg-center opacity-[0.07]" />
+        <div className="relative cs-container grid gap-12 py-20 lg:grid-cols-[1.05fr_0.95fr] lg:py-28">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted">Campaign Services</p>
             <h1 className={`mt-6 ${SERIF} text-5xl font-semibold leading-[1.02] tracking-tight text-ink sm:text-6xl lg:text-7xl`}>
