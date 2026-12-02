@@ -179,21 +179,26 @@ cp -p "$STAGE/requirements.txt" "$APP/requirements.txt"
 
 # Import must be side-effect-free; verify the real application engine before migrations.
 cd "$APP"
-"$PYTHON" -c 'from app.config import settings; from app.main import app; assert app; print("Application import: SUCCESS")'
-"$PYTHON" - <<'PYDEPLOY'
+# Pass the verified URL explicitly to every Python child. Do not rely only on
+# inherited shell state or the working-directory-relative .env lookup.
+DATABASE_URL="$DATABASE_URL" "$PYTHON" -c 'from app.config import settings; from app.main import app; assert app; print("Application import: SUCCESS")'
+DATABASE_URL="$DATABASE_URL" "$PYTHON" - <<'PYDEPLOY'
+import os
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from app.config import settings
 from app.db import engine
 
-target = make_url(settings.database_url)
-print(
-    "Application DB target:",
-    target.host,
-    target.port,
-    target.database,
-    target.username,
-)
+expected = make_url(os.environ["DATABASE_URL"])
+actual = make_url(settings.database_url)
+safe_target = lambda url: (url.host, url.port, url.database, url.username)
+print("Verified deployment DB target:", *safe_target(expected))
+print("Application DB target:", *safe_target(actual))
+if actual != expected:
+    raise SystemExit(
+        "Application DATABASE_URL does not match the verified deployment URL; "
+        "refusing to migrate. Check Pydantic settings/environment loading."
+    )
 try:
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
@@ -205,7 +210,7 @@ PYDEPLOY
 # From this point onward, never auto-restore old backend code: migration state
 # may have changed even when Alembic exits with an error.
 MIGRATION_ATTEMPTED=1
-"$PYTHON" -m alembic upgrade head
+DATABASE_URL="$DATABASE_URL" "$PYTHON" -m alembic upgrade head
 log "Alembic upgrade completed."
 
 # Back up existing public files outside public_html before publishing.
