@@ -11,19 +11,57 @@ SOURCE="${SOURCE_DIR:-$(cd "$(dirname "$0")/.." && git rev-parse --show-toplevel
 fail() { echo "ERROR: $*" >&2; exit 1; }
 log() { printf '[deploy] %s\n' "$*"; }
 
-[[ "${ALLOW_PRODUCTION_DEPLOY:-}" == "YES" ]] || fail "Set ALLOW_PRODUCTION_DEPLOY=YES only after reviewing this release."
-[[ "${DATABASE_BACKUP_VERIFIED:-}" == "YES" ]] || fail "Set DATABASE_BACKUP_VERIFIED=YES only after verifying a restorable PostgreSQL backup."
-[[ -n "${DATABASE_BACKUP_FILE:-}" && -s "$DATABASE_BACKUP_FILE" ]] || fail "DATABASE_BACKUP_FILE must point to a non-empty PostgreSQL backup."
-[[ -n "${DATABASE_URL:-}" ]] || fail "DATABASE_URL must be exported in this shell."
-case "$DATABASE_URL" in
-  postgresql://*|postgresql+psycopg://*) ;;
-  *) fail "Production DATABASE_URL must use PostgreSQL. SQLite is not accepted." ;;
-esac
-[[ "${APP_ENV:-}" == "production" ]] || fail "APP_ENV must be production."
-[[ "${AUTO_CREATE_TABLES:-1}" == "0" ]] || fail "AUTO_CREATE_TABLES must be 0."
-[[ "${DEV_AUTH_TOKENS:-1}" == "0" ]] || fail "DEV_AUTH_TOKENS must be 0."
-[[ "${RATE_LIMIT_ENABLED:-0}" == "1" ]] || fail "RATE_LIMIT_ENABLED must be 1."
-[[ "${APP_ROOT_PATH:-}" == "/api" ]] || fail "APP_ROOT_PATH must be /api."
+# One authoritative production entry point: do not inherit DATABASE_URL from
+# a shell, wrapper, or stale .env file. Build it from the hidden password prompt.
+DATABASE_BACKUP_FILE="${DATABASE_BACKUP_FILE:-$HOME/private-backups/campaignapp-20261202-062329.dump}"
+[[ -s "$DATABASE_BACKUP_FILE" ]] || fail "Database backup is missing: $DATABASE_BACKUP_FILE"
+
+read -r -p "Confirm this PostgreSQL backup is restorable? Type YES: " BACKUP_CONFIRM
+[[ "$BACKUP_CONFIRM" == "YES" ]] || fail "Backup confirmation cancelled."
+
+read -r -s -p "PostgreSQL password for communi_csp_prod: " DEPLOY_DB_PASSWORD
+printf '\n'
+[[ -n "$DEPLOY_DB_PASSWORD" ]] || fail "PostgreSQL password cannot be empty."
+export DEPLOY_DB_PASSWORD
+DATABASE_URL="$("$PYTHON" - <<'PYURL'
+import os
+from sqlalchemy.engine import URL
+url = URL.create(
+    "postgresql+psycopg",
+    username="communi_csp_prod",
+    password=os.environ["DEPLOY_DB_PASSWORD"],
+    host="127.0.0.1",
+    port=5432,
+    database="communi_campaignapp",
+)
+print(url.render_as_string(hide_password=False))
+PYURL
+)"
+unset DEPLOY_DB_PASSWORD
+export DATABASE_URL
+
+export APP_ENV=production
+export AUTO_CREATE_TABLES=0
+export DEV_AUTH_TOKENS=0
+export RATE_LIMIT_ENABLED=1
+export APP_ROOT_PATH=/api
+
+"$PYTHON" - <<'PYDB'
+import os
+from sqlalchemy import create_engine, text
+engine = create_engine(os.environ["DATABASE_URL"], connect_args={"connect_timeout": 8})
+try:
+    with engine.connect() as connection:
+        print("PostgreSQL preflight: SUCCESS")
+        print("Connected database/user:", *connection.execute(
+            text("SELECT current_database(), current_user")
+        ).one())
+finally:
+    engine.dispose()
+PYDB
+
+read -r -p "Type DEPLOY to publish code and run Alembic migrations: " DEPLOY_CONFIRM
+[[ "$DEPLOY_CONFIRM" == "DEPLOY" ]] || fail "Deployment cancelled."
 [[ "$DATABASE_BACKUP_FILE" != "$WEB/"* ]] || fail "Keep database backups outside public_html."
 [[ -d "$APP" && -d "$WEB" ]] || fail "Expected cPanel app root ($APP) and document root ($WEB) must exist."
 [[ -d "$APP/app" && -d "$APP/migrations" ]] || fail "Existing backend app/ and migrations/ directories are required for a guarded replacement."
