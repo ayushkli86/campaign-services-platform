@@ -177,9 +177,30 @@ cp -p "$STAGE/passenger_wsgi.py" "$APP/passenger_wsgi.py"
 cp -p "$STAGE/alembic.ini" "$APP/alembic.ini"
 cp -p "$STAGE/requirements.txt" "$APP/requirements.txt"
 
-# Import check catches missing runtime dependencies before a schema change.
+# Import must be side-effect-free; verify the real application engine before migrations.
 cd "$APP"
-"$PYTHON" -c 'from app.config import settings; from app.main import app; assert app'
+"$PYTHON" -c 'from app.config import settings; from app.main import app; assert app; print("Application import: SUCCESS")'
+"$PYTHON" - <<'PYDEPLOY'
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from app.config import settings
+from app.db import engine
+
+target = make_url(settings.database_url)
+print(
+    "Application DB target:",
+    target.host,
+    target.port,
+    target.database,
+    target.username,
+)
+try:
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    print("Application database preflight: SUCCESS")
+finally:
+    engine.dispose()
+PYDEPLOY
 
 # From this point onward, never auto-restore old backend code: migration state
 # may have changed even when Alembic exits with an error.

@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, selectinload
@@ -21,14 +22,17 @@ from app.events import router as events_router
 from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.workflow import route_request
 
-# Development convenience only. Production deployments set
-# AUTO_CREATE_TABLES=0 and apply `alembic upgrade head` instead.
-if settings.auto_create_tables:
-    Base.metadata.create_all(bind=engine)
-with SessionLocal() as _bootstrap_db:
-    ensure_defaults(_bootstrap_db)
 
-app = FastAPI(title="Campaign Services Platform API", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.auto_create_tables:
+        Base.metadata.create_all(bind=engine)
+    with SessionLocal() as bootstrap_db:
+        ensure_defaults(bootstrap_db)
+    yield
+
+
+app = FastAPI(title="Campaign Services Platform API", version="0.1.0", lifespan=lifespan)
 app.state.trust_proxy_headers = settings.trust_proxy_headers
 # Order matters: Starlette's last-added middleware is outermost. CORS must wrap
 # the limiter so 429s are readable by the browser, and the security headers
