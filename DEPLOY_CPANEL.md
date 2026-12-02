@@ -60,14 +60,14 @@ Use the exact virtualenv path shown by cPanel. When `requirements.txt` changes, 
 
 ## 4. Production environment
 
-Set environment variables in cPanel's Python application configuration. The release shell must also receive the same production environment when running Alembic; cPanel's web-process environment is not necessarily inherited by a separate terminal session. In particular, export `APP_ROOT_PATH=/api` in both the cPanel Python App environment and the release shell.
+Set environment variables in cPanel's Python application configuration. cPanel's web-process environment is not inherited by a separate SSH terminal session. `scripts/deploy-cpanel.sh` therefore sets `APP_ENV`, `APP_ROOT_PATH=/api`, `AUTO_CREATE_TABLES=0`, `DEV_AUTH_TOKENS=0` and `RATE_LIMIT_ENABLED=1` itself and builds `DATABASE_URL` itself (see section 7). All other values (`SECRET_KEY`, `CORS_ORIGINS`, `UPLOAD_DIR`, `ADMIN_*`, `PUBLIC_APP_URL`, SMTP) are read from `/home/USER/backend/.env`, so that file must contain them.
 
 | Variable | Requirement |
 | --- | --- |
 | `APP_ENV` | `production` |
 | `APP_ROOT_PATH` | `/api` (must match the cPanel Application URL mount) |
 | `SECRET_KEY` | Unique random value, at least 32 characters |
-| `DATABASE_URL` | Provider-issued PostgreSQL SQLAlchemy URL, e.g. `postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME` |
+| `DATABASE_URL` | Provider-issued PostgreSQL SQLAlchemy URL, e.g. `postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/DBNAME`. Use `127.0.0.1`, not `localhost` (which can resolve to IPv6 `::1`). The release script ignores this value for the deploy and builds its own. |
 | `AUTO_CREATE_TABLES` | `0` |
 | `DEV_AUTH_TOKENS` | `0` |
 | `RATE_LIMIT_ENABLED` | `1` |
@@ -153,26 +153,20 @@ A custom admin URL is only a discoverability measure. It is not an authorization
 
 ## 7. Guarded release script
 
-`scripts/deploy-cpanel.sh` is intentionally guarded. It does not pull code automatically. It requires:
+`scripts/deploy-cpanel.sh` is the **only** supported production release entry point. Do not run any older launcher (for example `deploy-production.sh` or `run-cpanel-deploy.py`) and do not leave them in the release checkout: untracked files make the Git checkout dirty and the script refuses to run. The script does not pull code automatically. Before it asks for any secret it requires:
 
-- A reviewed, clean Git checkout on `main`.
+- A reviewed, clean Git checkout on `main` (no uncommitted or untracked files). `frontend/dist/` is tracked, so commit a rebuilt `dist` before releasing.
 - A built `frontend/dist/`.
-- Existing cPanel app root contains `passenger_wsgi.py`, `alembic.ini` and `requirements.txt`.
-- `APP_ROOT_PATH=/api` is exported to the release shell.
-- The correct cPanel paths and Python executable.
-- The production environment exported into the release shell.
-- `ALLOW_PRODUCTION_DEPLOY=YES`.
-- `DATABASE_BACKUP_VERIFIED=YES` and a recent, non-empty, structurally readable PostgreSQL backup file.
+- An existing cPanel app root containing `passenger_wsgi.py`, `alembic.ini` and `requirements.txt`, and the cPanel Python executable.
+- A non-empty PostgreSQL backup less than 24 hours old: the newest `*.dump` in `$HOME/private-backups/`, or the file named by `DATABASE_BACKUP_FILE`.
 
-Review the script and its target paths before execution. Example after setting the environment and verifying the backup:
+The script deliberately ignores any `DATABASE_URL` exported by the calling shell or a launcher. It prompts (hidden) for the PostgreSQL password of `communi_csp_prod`, builds the URL itself for `127.0.0.1:5432`, database `communi_campaignapp`, verifies the connection, and confirms that the application's own settings resolve to exactly that target before running Alembic. Type `YES` to confirm the backup is restorable and `DEPLOY` to publish.
+
+Review the script and its target paths before execution. Example:
 
 ```bash
-export ALLOW_PRODUCTION_DEPLOY=YES
-export DATABASE_BACKUP_VERIFIED=YES
-export DATABASE_BACKUP_FILE=/secure/path/campaign-YYYYMMDD-HHMM.dump
-export APP_DIR="$HOME/backend"
-export WEB_DIR="$HOME/public_html"
-export PYTHON_BIN="$HOME/virtualenv/backend/3.12/bin/python"
+cd /home/USER/csp-source
+git status --short   # must print nothing
 ./scripts/deploy-cpanel.sh
 ```
 

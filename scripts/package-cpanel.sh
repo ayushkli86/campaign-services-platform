@@ -63,8 +63,12 @@ local databases, Git metadata, node_modules, Python virtualenv, or bytecode.
 
 5. Before migration, take a PostgreSQL backup and verify that it is restorable.
    Test restoration into a separate staging database first.
-   Export the same production DATABASE_URL and APP_ROOT_PATH in the shell used
-   for Alembic, then run from the application root:
+   For every release from a Git checkout, run scripts/deploy-cpanel.sh. It builds
+   the verified DATABASE_URL (127.0.0.1:5432) from a hidden password prompt and
+   runs Alembic itself. Do not export DATABASE_URL manually and do not use any
+   older deploy launcher (deploy-production.sh, run-cpanel-deploy.py).
+   For the very first manual install only, set the production variables in the
+   shell and run from the application root:
    python -m alembic heads
    python -m alembic upgrade head
    python -m alembic current

@@ -11,10 +11,35 @@ SOURCE="${SOURCE_DIR:-$(cd "$(dirname "$0")/.." && git rev-parse --show-toplevel
 fail() { echo "ERROR: $*" >&2; exit 1; }
 log() { printf '[deploy] %s\n' "$*"; }
 
+# --- Pre-flight: runs BEFORE any secret is requested --------------------------
+# Never trust launcher state. The only database URL this release uses is the one
+# built below from the hidden password prompt (127.0.0.1:5432).
+if [[ -n "${DATABASE_URL:-}" ]]; then
+  log "Ignoring DATABASE_URL inherited from the calling shell or launcher."
+  unset DATABASE_URL
+fi
+for legacy in deploy-production.sh run-cpanel-deploy.py; do
+  [[ ! -e "$SOURCE/$legacy" ]] || log "WARNING: legacy launcher found at $SOURCE/$legacy. Do not run it; scripts/deploy-cpanel.sh is the only supported entry point."
+done
+[[ -x "$PYTHON" ]] || fail "cPanel Python executable not found: $PYTHON."
+[[ -d "$APP" && -d "$WEB" ]] || fail "Expected cPanel app root ($APP) and document root ($WEB) must exist."
+[[ -d "$SOURCE/.git" ]] || fail "SOURCE_DIR must point to a Git checkout."
+[[ "$(git -C "$SOURCE" branch --show-current)" == "main" ]] || fail "Deploy only from the reviewed main branch."
+if [[ -n "$(git -C "$SOURCE" status --porcelain)" ]]; then
+  echo "Uncommitted or untracked files in $SOURCE (names only):" >&2
+  git -C "$SOURCE" status --short >&2
+  fail "Git checkout is not clean. Commit, stash or remove these files (including any legacy launchers) first."
+fi
+[[ -s "$SOURCE/frontend/dist/index.html" && -d "$SOURCE/frontend/dist/assets" ]] || fail "Build and commit frontend/dist before deployment."
+
 # One authoritative production entry point: do not inherit DATABASE_URL from
 # a shell, wrapper, or stale .env file. Build it from the hidden password prompt.
-DATABASE_BACKUP_FILE="${DATABASE_BACKUP_FILE:-$HOME/private-backups/campaignapp-20261202-062329.dump}"
-[[ -s "$DATABASE_BACKUP_FILE" ]] || fail "Database backup is missing: $DATABASE_BACKUP_FILE"
+if [[ -z "${DATABASE_BACKUP_FILE:-}" ]]; then
+  # Newest dump wins; the 24-hour freshness check below still applies.
+  DATABASE_BACKUP_FILE="$(ls -1t "$HOME"/private-backups/*.dump 2>/dev/null | head -n 1 || true)"
+fi
+[[ -n "$DATABASE_BACKUP_FILE" && -s "$DATABASE_BACKUP_FILE" ]] || fail "No PostgreSQL backup found. Put a fresh .dump in $HOME/private-backups or set DATABASE_BACKUP_FILE."
+log "Using backup: $DATABASE_BACKUP_FILE"
 
 read -r -p "Confirm this PostgreSQL backup is restorable? Type YES: " BACKUP_CONFIRM
 [[ "$BACKUP_CONFIRM" == "YES" ]] || fail "Backup confirmation cancelled."
