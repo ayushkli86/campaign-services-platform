@@ -8,7 +8,7 @@ import { useToast } from "../components/Toast";
 import { Field, PageHeader } from "../components/ui";
 import { QueryPanel } from "../components/QueryPanel";
 
-const schema = z.record(z.string());
+const schema = z.record(z.string(), z.string());
 
 const SMS_SETTINGS: Record<string, string> = {
   sms_rate_npr: "NPR charged per SMS credit. Used for client estimates.",
@@ -22,7 +22,7 @@ const numericSetting = (key: string) => key.startsWith("sms_");
 export default function AdminSettings() {
   const toast = useToast();
   const settings = useApiQuery<Record<string, string>>(["admin", "settings"], "/admin/settings");
-  const form = useForm<Record<string, string>>({ resolver: zodResolver(schema), defaultValues: {} });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: {} });
   const save = useApiMutation<Record<string, string>, Array<{ key: string; value: string }>>(
     (items) => api.patch("/admin/settings", items),
     {
@@ -44,7 +44,7 @@ export default function AdminSettings() {
           const keys = Object.keys(data);
           if (keys.length === 0) return <p className="cs-panel p-5 text-sm text-muted">No settings are available.</p>;
           return (
-            <form className="cs-panel max-w-3xl space-y-4 p-6" onSubmit={form.handleSubmit((values) => save.mutate(Object.entries(values).map(([key, value]) => ({ key, value }))))}>
+            <form className="cs-panel max-w-3xl space-y-5 p-5 sm:p-6" onSubmit={form.handleSubmit((values) => save.mutate(Object.entries(values).map(([key, value]) => ({ key, value }))))}>
               {keys.map((key) => (
                 <Field
                   key={key}

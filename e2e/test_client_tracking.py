@@ -55,7 +55,7 @@ def test_client_sees_status_changes_without_reloading(watched_page, config, clie
     assert re.search(r"Working", page.locator("body").inner_text())
 
     page.goto(base + "/client/notifications", wait_until="networkidle")
-    note = page.locator("article", has_text="Status updated: Working")
+    note = page.locator("li", has_text="Status updated: Working")
     note.wait_for(state="visible", timeout=20_000)
     assert "View request" in note.inner_text(), note.inner_text()
     assert created["public_id"] in note.inner_text(), note.inner_text()

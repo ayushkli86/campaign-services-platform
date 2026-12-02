@@ -1,4 +1,5 @@
 import httpx
+import ipaddress
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -29,7 +30,15 @@ def get_sms_gateway_config(db: Session) -> tuple[str, str]:
         if "://" in ip:
             base = ip.rstrip("/")
         else:
-            base = f"{protocol}://{ip}"
+            host = ip
+            if not (ip.startswith("[") and ip.endswith("]")):
+                try:
+                    parsed_ip = ipaddress.ip_address(ip)
+                    if parsed_ip.version == 6:
+                        host = f"[{ip}]"
+                except ValueError:
+                    pass
+            base = f"{protocol}://{host}"
             if port:
                 base = f"{base}:{port}"
     else:

@@ -12,7 +12,7 @@ def test_sms_estimate_is_visible_before_and_after_submission(watched_page, brows
 
     page.goto(base + "/client/request-service?queue=sms", wait_until="networkidle")
     page.get_by_label("Campaign title").fill("E2E priced SMS campaign")
-    page.get_by_label("Recipients").fill("9841234567\n9851234567")
+    page.get_by_label("Phone numbers").fill("9841234567\n9851234567")
     page.get_by_label("Message text").fill("नमस्ते विश्व काठमाडौं")
     page.get_by_label("Requested send time").fill("2026-12-10T09:30")
 

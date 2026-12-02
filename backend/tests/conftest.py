@@ -9,9 +9,11 @@ import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 
-os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(
-    tempfile.mkdtemp(prefix="campaign-test-"), "test.db"
-)
+os.environ["APP_ENV"] = "development"
+test_root = tempfile.mkdtemp(prefix="campaign-test-")
+test_database_url = os.getenv("TEST_DATABASE_URL")
+os.environ["DATABASE_URL"] = test_database_url or ("sqlite:///" + os.path.join(test_root, "test.db"))
+os.environ["UPLOAD_DIR"] = os.getenv("TEST_UPLOAD_DIR", os.path.join(test_root, "uploads"))
 os.environ["SECRET_KEY"] = "test-only-secret-key-not-for-production"
 os.environ["AAKASH_SMS_AUTH_TOKEN"] = ""
 os.environ["DEV_AUTH_TOKENS"] = "true"
@@ -29,9 +31,10 @@ from app.main import app  # noqa: E402
 from app.models import User  # noqa: E402
 from app.security import ALGORITHM, hash_password  # noqa: E402
 
+database_url = os.environ["DATABASE_URL"]
 engine = create_engine(
-    os.environ["DATABASE_URL"],
-    connect_args={"check_same_thread": False},
+    database_url,
+    connect_args={"check_same_thread": False} if database_url.startswith("sqlite") else {},
 )
 TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 Base.metadata.create_all(bind=engine)

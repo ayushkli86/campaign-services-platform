@@ -23,7 +23,7 @@ export default function AdminAnnouncements() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const items = useApiQuery<Announcement[]>(["admin", "announcements"], "/admin/announcements");
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { title: "", body: "", is_published: false, published_at: "" },
   });
@@ -48,7 +48,7 @@ export default function AdminAnnouncements() {
         actions={<button className="cs-btn-primary" type="button" onClick={() => { setEditing(null); form.reset(); setShowForm((v) => !v); }}>{showForm ? "Close form" : "Add announcement"}</button>}
       />
       {showForm && (
-        <form className="cs-panel mb-5 space-y-4 p-6" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+        <form className="cs-panel mb-5 space-y-5 p-5 sm:p-6" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
           <Field label="Title" error={form.formState.errors.title?.message}><input className="cs-input" {...form.register("title")} /></Field>
           <Field label="Body" error={form.formState.errors.body?.message}><textarea className="cs-input min-h-32" {...form.register("body")} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">

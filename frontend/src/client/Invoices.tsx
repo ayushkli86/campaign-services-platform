@@ -4,7 +4,7 @@ import { useApiQuery } from "../lib/query";
 import { dateText, money } from "../lib/format";
 import type { Invoice } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
-import { DataTable, EmptyState, PageHeader, SectionCard, StatCard, StatusBadge } from "../components/ui";
+import { DataTable, EmptyState, isOverdue, OverdueBadge, PageHeader, SectionCard, StatCard, StatusBadge } from "../components/ui";
 
 export default function ClientInvoices() {
   const invoices = useApiQuery<Invoice[]>(["client", "invoices"], "/client/invoices");
@@ -45,7 +45,7 @@ export default function ClientInvoices() {
             </div>
 
             <SectionCard className="mt-5" title="All invoices" description="Select an invoice to see the itemised breakdown" padded={false}>
-              <DataTable
+                <DataTable
                 rows={rows}
                 rowKey={(row) => row.id}
                 columns={[
@@ -62,13 +62,14 @@ export default function ClientInvoices() {
                   {
                     key: "request",
                     header: "Request",
+                    hideBelow: "md",
                     cell: (row) => (
                       <Link className="text-muted hover:text-ink" to={`/client/projects/${row.request_id}`}>
                         #{row.request_id}
                       </Link>
                     ),
                   },
-                  { key: "issued", header: "Issued", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.issue_date)}</span> },
+                  { key: "issued", header: "Issued", hideBelow: "sm", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.issue_date)}</span> },
                   { key: "total", header: "Total", cell: (row) => <span className="font-semibold">{money(row.total, row.currency)}</span> },
                   {
                     key: "balance",

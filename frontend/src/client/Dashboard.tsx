@@ -33,7 +33,7 @@ export default function ClientDashboard() {
       />
 
       {(pendingQuotes.length > 0 || outstanding > 0) && (
-        <div className="mb-5 grid gap-3 rounded-lg border border-amber-200 bg-amber-50/70 p-4 sm:grid-cols-2">
+        <div className="mb-6 grid gap-4 rounded-xl border border-amber-200/80 bg-amber-50/60 p-5 sm:grid-cols-2 sm:p-6">
           {pendingQuotes.length > 0 && (
             <div className="flex items-start gap-3">
               <FileText size={18} className="mt-0.5 shrink-0 text-amber-700" />
@@ -95,7 +95,7 @@ export default function ClientDashboard() {
               </QueryPanel>
             </div>
 
-            <div className="mt-6 grid gap-5 lg:grid-cols-[1.5fr_0.9fr]">
+            <div className="mt-7 grid gap-6 lg:grid-cols-[1.5fr_0.9fr]">
               <SectionCard
                 title="Recent requests"
                 description="Your latest service requests"
@@ -159,7 +159,7 @@ export default function ClientDashboard() {
                             <li key={quote.id}>
                               <Link
                                 to="/client/quotations"
-                                className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm transition-colors hover:border-brand-600 hover:bg-brand-50/40"
+                                className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm transition-all duration-150 hover:border-brand-300 hover:bg-brand-50/40 hover:shadow-sm"
                               >
                                 <span className="font-medium">{quote.public_id}</span>
                                 <span className="font-semibold">{money(quote.total, quote.currency)}</span>
@@ -212,7 +212,7 @@ export default function ClientDashboard() {
                       ) : (
                         <ul className="grid gap-2">
                           {notes.slice(0, 4).map((note) => (
-                            <li key={note.id} className="rounded border border-line px-3 py-2 text-sm">
+                            <li key={note.id} className="rounded-xl border border-line bg-white px-4 py-3 text-sm transition-colors hover:border-brand-200">
                               <p className="font-medium">{note.title}</p>
                               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                                 <Bell size={12} />
@@ -235,7 +235,7 @@ export default function ClientDashboard() {
             </div>
 
             {data.length === 0 && (
-              <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-white p-4 text-sm text-muted shadow-panel">
+              <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white p-5 text-sm text-muted shadow-panel">
                 <ClipboardList size={16} className="text-brand-600" />
                 <p>Start with a service request — the team will review it and follow up with a quotation.</p>
                 <Link className="font-semibold text-brand-600 hover:text-brand-700" to="/client/request-service">

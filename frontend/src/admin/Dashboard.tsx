@@ -14,6 +14,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useApiQuery } from "../lib/query";
+import { useAuth } from "../lib/auth";
 import { dateText, label, money } from "../lib/format";
 import type { AdminOverview } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
@@ -47,11 +48,11 @@ function CountRow({ name, value, max, to }: { name: string; value: number; max: 
   return (
     <Link
       to={to}
-      className="group flex items-center gap-3 rounded border border-line px-3 py-2 text-sm transition-colors hover:border-brand-600 hover:bg-brand-50/40"
+      className="group flex items-center gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm transition-all duration-150 hover:-translate-y-px hover:border-brand-300 hover:bg-brand-50/40 hover:shadow-sm"
     >
       <span className="w-32 shrink-0 truncate font-medium group-hover:text-brand-700">{name}</span>
-      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-        <span className="block h-full rounded-full bg-brand-500" style={{ width: `${width}%` }} />
+      <span className="h-2 flex-1 overflow-hidden rounded-full bg-brand-50">
+        <span className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${width}%` }} />
       </span>
       <strong className="w-8 shrink-0 text-right tabular-nums">{value}</strong>
     </Link>
@@ -60,6 +61,10 @@ function CountRow({ name, value, max, to }: { name: string; value: number; max: 
 
 export default function AdminDashboard() {
   const [period, setPeriod] = useState("30d");
+  const { user } = useAuth();
+  const isStaff = user?.role === "staff";
+  const canSeeFinance = user?.role === "admin" || user?.role === "super_admin";
+  const canSeeReports = !isStaff;
   const overview = useApiQuery<AdminOverview>(["admin", "overview", period], "/admin/overview", { period }, true, true);
 
   return (
@@ -67,12 +72,10 @@ export default function AdminDashboard() {
       <PageHeader
         eyebrow="Operations center"
         title="Overview"
-        description="What needs attention first, then the live pipeline and money."
+        description={isStaff ? "Your assigned work, current status and next actions." : "What needs attention first, then the live pipeline and money."}
         actions={
           <>
-            <Link className="cs-btn-secondary" to="/admin/reports">
-              Reports
-            </Link>
+            {canSeeReports && <Link className="cs-btn-secondary" to="/admin/reports">Reports</Link>}
             <Link className="cs-btn-primary" to="/admin/projects">
               Open projects
             </Link>
@@ -126,11 +129,11 @@ export default function AdminDashboard() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard label="Clients" value={data.clients_total} hint={`${data.clients_active} active`} />
                 <StatCard label="New requests" value={data.new_requests_in_period} hint={`${label(data.period)} window`} />
-                <StatCard label="Payments received" value={money(data.payments_received_in_period)} hint="In selected period" />
-                <StatCard label="Outstanding invoices" value={money(data.outstanding_invoices)} hint="Unpaid balance, all time" />
+                {canSeeFinance && <StatCard label="Payments received" value={money(data.payments_received_in_period)} hint="In selected period" />}
+                {canSeeFinance && <StatCard label="Outstanding invoices" value={money(data.outstanding_invoices)} hint="Unpaid balance, all time" />}
               </div>
 
-              <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_0.9fr]">
+              <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_0.9fr]">
                 <SectionCard
                   title={
                     <span className="inline-flex items-center gap-2">
@@ -158,7 +161,7 @@ export default function AdminDashboard() {
                         <li key={item.key}>
                           <Link
                             to={item.to}
-                            className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2.5 text-sm transition-colors hover:border-brand-600 hover:bg-brand-50/40"
+                            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3.5 text-sm transition-all duration-150 hover:border-brand-300 hover:bg-brand-50/40 hover:shadow-sm"
                           >
                             <span className="inline-flex items-center gap-2">
                               <AlertCircle
@@ -182,14 +185,10 @@ export default function AdminDashboard() {
                       ))}
                     </ul>
                   )}
-                  <div className="mt-4 grid gap-2 border-t border-line pt-4 sm:grid-cols-2">
-                    <Link className="cs-btn-secondary justify-center" to="/admin/quotations">
-                      <FileText size={15} /> Quotations
-                    </Link>
-                    <Link className="cs-btn-secondary justify-center" to="/admin/invoices">
-                      <Receipt size={15} /> Invoices
-                    </Link>
-                  </div>
+                  {!isStaff && <div className="mt-5 grid gap-2.5 border-t border-line/80 pt-5 sm:grid-cols-2">
+                    <Link className="cs-btn-secondary justify-center" to="/admin/quotations"><FileText size={15} /> Quotations</Link>
+                    <Link className="cs-btn-secondary justify-center" to="/admin/invoices"><Receipt size={15} /> Invoices</Link>
+                  </div>}
                 </SectionCard>
 
                 <SectionCard
@@ -199,14 +198,14 @@ export default function AdminDashboard() {
                   <div className="grid gap-2">
                     {[
                       { to: "/admin/clients", icon: Users, text: "Review clients" },
-                      { to: "/admin/sms-queue", icon: MessageSquare, text: "SMS queue" },
+                      ...(!isStaff ? [{ to: "/admin/sms-queue", icon: MessageSquare, text: "SMS queue" }] : []),
                       { to: "/admin/projects", icon: FolderKanban, text: "All projects" },
                       { to: "/admin/deliverables", icon: ClipboardList, text: "Deliverables" },
                     ].map(({ to, icon: Icon, text }) => (
                       <Link
                         key={to}
                         to={to}
-                        className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm transition-colors hover:border-brand-600 hover:bg-brand-50/40"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm transition-all duration-150 hover:border-brand-300 hover:bg-brand-50/40 hover:shadow-sm"
                       >
                         <span className="inline-flex items-center gap-2">
                           <Icon size={15} className="text-brand-600" />
@@ -216,16 +215,14 @@ export default function AdminDashboard() {
                       </Link>
                     ))}
                   </div>
-                  <div className="mt-4 flex items-start gap-2 rounded border border-line bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-muted">
+                  {canSeeFinance && <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-brand-100 bg-brand-50/60 px-4 py-3.5 text-xs leading-relaxed text-muted">
                     <Wallet size={14} className="mt-0.5 shrink-0 text-brand-600" />
-                    <p>
-                      {money(data.outstanding_invoices)} is still unpaid across all invoices.
-                    </p>
-                  </div>
+                    <p>{money(data.outstanding_invoices)} is still unpaid across all invoices.</p>
+                  </div>}
                 </SectionCard>
               </div>
 
-              <div className="mt-5 grid gap-5 lg:grid-cols-3">
+              <div className="mt-6 grid gap-6 lg:grid-cols-3">
                 <SectionCard title="Requests by status" description="Live pipeline">
                   {statusRows.length === 0 ? (
                     <EmptyState title="No requests yet" description="New client requests will appear here." />
@@ -256,7 +253,7 @@ export default function AdminDashboard() {
                   )}
                 </SectionCard>
 
-                <SectionCard
+                {!isStaff && <SectionCard
                   title="SMS campaigns"
                   description={`${smsTotal} campaign${smsTotal === 1 ? "" : "s"} tracked`}
                   actions={
@@ -277,7 +274,7 @@ export default function AdminDashboard() {
                     <AlertCircle size={13} className="mt-0.5 shrink-0 text-amber-600" />
                     Nothing is sent until an administrator approves a campaign.
                   </p>
-                </SectionCard>
+                </SectionCard>}
               </div>
 
               <SectionCard
@@ -323,7 +320,7 @@ export default function AdminDashboard() {
                 />
               </SectionCard>
 
-              <SectionCard
+              {!isStaff && <SectionCard
                 className="mt-5"
                 title="Active team"
                 description="Recently active accounts"
@@ -347,7 +344,7 @@ export default function AdminDashboard() {
                     ))}
                   </div>
                 )}
-              </SectionCard>
+              </SectionCard>}
             </>
           );
         }}

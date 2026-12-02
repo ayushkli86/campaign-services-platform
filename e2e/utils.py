@@ -48,6 +48,19 @@ def cleanup_user(email: str) -> tuple[bool, str]:
          OR client_id IN (SELECT id FROM e2e_users);
 
     DELETE FROM refunds WHERE payment_id IN (SELECT id FROM e2e_payments);
+    DELETE FROM follow_ups
+      WHERE client_id IN (SELECT id FROM e2e_users)
+         OR request_id IN (SELECT id FROM e2e_requests)
+         OR assigned_to IN (SELECT id FROM e2e_users)
+         OR created_by IN (SELECT id FROM e2e_users);
+    DELETE FROM realtime_events
+      WHERE request_id IN (SELECT id FROM e2e_requests)
+         OR client_id IN (SELECT id FROM e2e_users)
+         OR assigned_to IN (SELECT id FROM e2e_users)
+         OR actor_id IN (SELECT id FROM e2e_users);
+    DELETE FROM contact_messages
+      WHERE converted_to_client_id IN (SELECT id FROM e2e_users)
+         OR handled_by IN (SELECT id FROM e2e_users);
     DELETE FROM payments WHERE id IN (SELECT id FROM e2e_payments);
     DELETE FROM invoice_items WHERE invoice_id IN (SELECT id FROM e2e_invoices);
     DELETE FROM invoices WHERE id IN (SELECT id FROM e2e_invoices);
@@ -75,7 +88,9 @@ def cleanup_user(email: str) -> tuple[bool, str]:
     DELETE FROM notifications
       WHERE request_id IN (SELECT id FROM e2e_requests)
          OR user_id IN (SELECT id FROM e2e_users);
-    DELETE FROM audit_logs WHERE actor_id IN (SELECT id FROM e2e_users);
+    DELETE FROM audit_logs
+      WHERE actor_id IN (SELECT id FROM e2e_users)
+         OR (entity_type = 'service_request' AND entity_id IN (SELECT id FROM e2e_requests));
     DELETE FROM auth_tokens WHERE user_id IN (SELECT id FROM e2e_users);
     DELETE FROM user_profiles WHERE user_id IN (SELECT id FROM e2e_users);
     DELETE FROM service_requests WHERE id IN (SELECT id FROM e2e_requests);

@@ -74,7 +74,7 @@ def test_only_status_changes_appear_in_the_timeline(client):
     request = _request(client, client_token)
 
     assert client.post(f"/api/v1/admin/requests/{request['id']}/notes",
-                       headers=auth(admin_token), params={"body": "a private note"}).status_code == 200
+                       headers=auth(admin_token), json={"body": "a private note"}).status_code == 200
     assert client.post("/api/v1/client/messages", headers=auth(client_token), json={
         "request_id": request["id"], "body": "a client message",
     }).status_code == 201

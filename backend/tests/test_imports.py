@@ -97,7 +97,7 @@ def test_admin_can_append_imported_recipients_to_unsent_campaign(client):
     from conftest import TestSession
     with TestSession() as db:
         campaign = db.get(SMSCampaign, campaign_id)
-        assert set(campaign.recipients) == {"9779841234567", "9779812345678"}
+        assert campaign.recipients == ["9779841234567", "9779812345678"]
         assert campaign.status == "awaiting_review"
 
 
@@ -153,3 +153,28 @@ def test_bulk_photo_upload_versions_and_isolation(client):
         files=[("uploads", ("x.jpg", b"x", "image/jpeg"))],
     )
     assert denied.status_code == 404
+
+
+def test_paused_campaign_with_submitted_recipients_rejects_import(client):
+    email, password = register(client, "paused-import-owner")
+    client_token = login(client, email, password)
+    submitted = _submit_sms(client, client_token, ["9841234567"])
+    admin_email, admin_password = make_user("admin")[1:]
+    admin_token = login(client, admin_email, admin_password)
+    campaign_id = _campaign_id_for(client, admin_token, submitted.json()["request_id"])
+
+    from conftest import TestSession
+    from app.models import Message
+    with TestSession() as db:
+        campaign = db.get(SMSCampaign, campaign_id)
+        campaign.status = "paused"
+        recipient = db.query(Message).filter_by(campaign_id=campaign_id).first()
+        recipient.status = "submitted"
+        db.commit()
+
+    response = _csv_upload(
+        client, f"/api/v1/admin/sms-campaigns/{campaign_id}/import", admin_token,
+        "phone\\n9812345678\\n",
+    )
+    assert response.status_code == 409
+    assert "submitted or uncertain" in response.json()["detail"]

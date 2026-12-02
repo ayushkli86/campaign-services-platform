@@ -25,7 +25,7 @@ export default function ClientMessages() {
     Boolean(requestId),
     true,
   );
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { body: "" } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { body: "" } });
   const send = useApiMutation<Message, Values>(
     (values) => api.post("/client/messages", { request_id: requestId, body: values.body }),
     {
@@ -51,7 +51,7 @@ export default function ClientMessages() {
         title="Messages"
         description="Conversation with the project team. Internal team notes are never shown here."
       />
-      <div className="grid gap-5 lg:grid-cols-[0.8fr_1.6fr]">
+      <div className="grid gap-5 xl:grid-cols-[0.8fr_1.6fr]">
         <SectionCard title="Projects" description="Choose a project" padded={false} className="h-fit">
           {projects.isPending ? (
             <p className="px-5 py-6 text-sm text-muted">Loading projects…</p>

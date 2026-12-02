@@ -76,13 +76,13 @@ export function useAuth(): AuthContextValue {
   return value;
 }
 
-export function RequireAuth({ roles, children }: { roles?: Role[]; children: ReactNode }) {
+export function RequireAuth({ roles, children, fallback }: { roles?: Role[]; children: ReactNode; fallback?: string }) {
   const { user, ready } = useAuth();
   const location = useLocation();
   if (!ready) return <LoadingState message="Checking your session…" fullPage />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (roles && !roles.includes(user.role)) {
-    return <Navigate to={user.role === "client" ? "/client/dashboard" : "/admin/dashboard"} replace />;
+    return <Navigate to={fallback ?? (user.role === "client" ? "/client/dashboard" : "/admin/dashboard")} replace />;
   }
   return <>{children}</>;
 }

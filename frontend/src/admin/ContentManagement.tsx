@@ -22,7 +22,7 @@ export default function ContentManagement() {
   const toast = useToast();
   const [editing, setEditing] = useState<number | null>(null);
   const categories = useApiQuery<ServiceCategory[]>(["admin", "categories"], "/admin/categories");
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { type: "", name: "", description: "", is_active: true, sort_order: 0 },
   });
@@ -38,7 +38,7 @@ export default function ContentManagement() {
   return (
     <>
       <PageHeader eyebrow="Operations center" title="Content management" description="Service categories shown in the public catalogue." />
-      <form className="cs-panel mb-5 grid gap-4 p-6 sm:grid-cols-2" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+      <form className="cs-panel mb-5 grid gap-5 p-5 sm:grid-cols-2 sm:p-6" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
         <Field label="Type" error={form.formState.errors.type?.message}><input className="cs-input" {...form.register("type")} /></Field>
         <Field label="Name" error={form.formState.errors.name?.message}><input className="cs-input" {...form.register("name")} /></Field>
         <Field label="Description" error={form.formState.errors.description?.message}><textarea className="cs-input min-h-20" {...form.register("description")} /></Field>

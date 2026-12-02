@@ -42,7 +42,7 @@ export default function SmsQueue() {
   );
   const selectedCampaign = batches.data?.find((row) => row.id === selected)
     || queue.data?.find((row) => row.id === selected);
-  const form = useForm<ReconcileValues>({
+  const form = useForm<z.input<typeof reconcileSchema>, unknown, z.output<typeof reconcileSchema>>({
     resolver: zodResolver(reconcileSchema),
     defaultValues: { status: "delivery_confirmed", resultsText: "[]" },
   });
@@ -103,8 +103,8 @@ export default function SmsQueue() {
   return (
     <>
       <PageHeader eyebrow="Operations center" title="Bulk SMS queue" description="Approval and sending are separate actions. Only administrators can send." />
-      <div className="mb-5 grid gap-4 sm:grid-cols-3">
-        <div className="cs-panel p-4">
+      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="cs-panel p-5">
           <p className="cs-label">Provider status</p>
           {credits.isPending ? <p className="mt-2 text-sm text-muted">Checking…</p> : credits.isError ? (
             <p className="mt-2 text-sm text-danger">Unavailable: {errorMessage(credits.error)}</p>
@@ -133,8 +133,8 @@ export default function SmsQueue() {
                 { key: "request", header: "Request", cell: (row) => row.public_id || `#${row.request_id}` },
                 { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
                 { key: "count", header: "Recipients", cell: (row) => row.recipient_count },
-                { key: "accepted", header: "Accepted", cell: (row) => row.accepted_count ?? "—" },
-                { key: "invalid", header: "Invalid", cell: (row) => row.invalid_count ?? "—" },
+                { key: "accepted", header: "Accepted", hideBelow: "md", cell: (row) => row.accepted_count ?? "—" },
+                { key: "invalid", header: "Invalid", hideBelow: "md", cell: (row) => row.invalid_count ?? "—" },
                 {
                   key: "estimate",
                   header: "Estimate",
@@ -145,7 +145,7 @@ export default function SmsQueue() {
                     </span>
                   ) : "—",
                 },
-                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+                { key: "created", header: "Created", hideBelow: "lg", cell: (row) => dateText(row.created_at) },
                 {
                   key: "actions",
                   header: "Actions",

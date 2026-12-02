@@ -31,7 +31,7 @@ export default function ClientProfile() {
   const { refresh } = useAuth();
   const [confirm, setConfirm] = useState(false);
   const profile = useApiQuery<Profile>(["client", "profile"], "/client/profile");
-  const form = useForm<ProfileValues>({
+  const form = useForm<z.input<typeof profileSchema>, unknown, z.output<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
     defaultValues: { name: "", phone: "", address: "", organization: "" },
   });
@@ -76,7 +76,7 @@ export default function ClientProfile() {
               title="Contact details"
               description="Shown on invoices and used by the team to reach you"
             >
-              <form className="space-y-4" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+              <form className="space-y-5" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Name" error={form.formState.errors.name?.message}>
                     <input className="cs-input" autoComplete="name" {...form.register("name")} />
@@ -169,7 +169,7 @@ export default function ClientProfile() {
                 )}
               </SectionCard>
 
-              <div className="rounded-lg border border-line bg-slate-50/70 p-4 text-xs leading-relaxed text-muted">
+              <div className="rounded-xl border border-line bg-brand-50/30 p-5 text-xs leading-relaxed text-muted">
                 Your details are only used for project communication, invoices and account recovery. The team never
                 sees passwords, and internal notes stay hidden from the client portal.
               </div>

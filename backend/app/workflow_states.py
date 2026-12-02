@@ -32,6 +32,6 @@ def validate_change(current: str, requested: str, role: str) -> str:
         raise HTTPException(409, "This request is in a final stage")
     if role == "staff" and target not in STAFF_STAGES:
         raise HTTPException(403, "Staff cannot move a request to this stage")
-    if target == "finished" and role not in {"admin", "manager"}:
+    if target == "finished" and role not in {"admin", "super_admin", "manager"}:
         raise HTTPException(403, "Only admin or manager can finish projects")
     return target

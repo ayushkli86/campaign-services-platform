@@ -13,14 +13,22 @@ import { useToast } from "../components/Toast";
 const schema = z.object({
   request_id: z.number().int().min(1, "Select a request"),
   items: z.array(z.object({
-    description: z.string().min(1, "Add a description").max(300),
-    quantity: z.number().int().min(1),
-    unit_price: z.number().int().min(0),
-  })).min(1, "Add at least one item"),
-  discount: z.number().int().min(0).default(0),
-  tax: z.number().int().min(0).default(0),
+    description: z.string().trim().min(1, "Add a description").max(300),
+    quantity: z.number().int().min(1).max(100000),
+    unit_price: z.number().int().min(0).max(2_000_000_000),
+  })).min(1, "Add at least one item").max(100),
+  discount: z.number().int().min(0).max(2_000_000_000).default(0),
+  tax: z.number().int().min(0).max(2_000_000_000).default(0),
   valid_until: z.string().default(""),
   notes: z.string().max(5000).default(""),
+}).superRefine((values, context) => {
+  const subtotal = values.items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
+  if (values.discount > subtotal) {
+    context.addIssue({ code: "custom", path: ["discount"], message: "Discount cannot exceed the subtotal" });
+  }
+  if (subtotal - values.discount + values.tax > 2_000_000_000) {
+    context.addIssue({ code: "custom", path: ["tax"], message: "Quotation total exceeds the supported limit" });
+  }
 });
 type Values = z.infer<typeof schema>;
 
@@ -29,7 +37,7 @@ export default function AdminQuotations() {
   const [showForm, setShowForm] = useState(false);
   const quotations = useApiQuery<Quotation[]>(["admin", "quotations"], "/admin/quotations");
   const projects = useApiQuery<Project[]>(["admin", "projects"], "/admin/projects");
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { request_id: 0, items: [{ description: "", quantity: 1, unit_price: 0 }], discount: 0, tax: 0, valid_until: "", notes: "" },
   });
@@ -52,7 +60,7 @@ export default function AdminQuotations() {
         actions={<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "New quotation"}</button>}
       />
       {showForm && (
-        <form className="cs-panel mb-5 space-y-4 p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+        <form className="cs-panel mb-5 space-y-5 p-5 sm:p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Request" error={form.formState.errors.request_id?.message}>
               <select className="cs-input" {...form.register("request_id", { valueAsNumber: true })}>
@@ -71,7 +79,7 @@ export default function AdminQuotations() {
             </div>
             <div className="mt-3 grid gap-3">
               {fields.map((field, index) => (
-                <div key={field.id} className="grid gap-3 rounded border border-line p-3 sm:grid-cols-[2fr_0.6fr_0.8fr_auto]">
+                <div key={field.id} className="grid gap-3 rounded-xl border border-line bg-slate-50/50 p-4 sm:grid-cols-[2fr_0.6fr_0.8fr_auto]">
                   <Field label="Description" error={form.formState.errors.items?.[index]?.description?.message}>
                     <input className="cs-input" {...form.register(`items.${index}.description`)} />
                   </Field>
@@ -103,18 +111,18 @@ export default function AdminQuotations() {
               rowKey={(row) => row.id}
               columns={[
                 { key: "id", header: "Quotation", cell: (row) => <span className="font-semibold">{row.public_id}</span> },
-                { key: "request", header: "Request", cell: (row) => `#${row.request_id}` },
-                { key: "client", header: "Client ID", cell: (row) => `#${row.client_id}` },
+                { key: "request", header: "Request", hideBelow: "md", cell: (row) => `#${row.request_id}` },
+                { key: "client", header: "Client", cell: (row) => row.client_name || `Client #${row.client_id}` },
                 { key: "total", header: "Total", cell: (row) => money(row.total, row.currency) },
-                { key: "valid", header: "Valid until", cell: (row) => dateText(row.valid_until) },
+                { key: "valid", header: "Valid until", hideBelow: "lg", cell: (row) => dateText(row.valid_until) },
                 { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
-                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+                { key: "created", header: "Created", hideBelow: "lg", cell: (row) => dateText(row.created_at) },
               ]}
             />
           )}
         </QueryPanel>
       </div>
-      <p className="mt-4 text-xs text-muted">Accepted: {label("accepted")} quotations move the related request to approved status.</p>
+      <p className="mt-4 text-xs text-muted">Accepted: {label("accepted")} quotations move the related request to working status.</p>
     </>
   );
 }

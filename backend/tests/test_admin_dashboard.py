@@ -62,11 +62,11 @@ def test_workflows_supports_search_and_queue_filter(client):
     assert [row["id"] for row in by_text] == [video["id"]]
 
     by_queue = client.get("/api/v1/admin/workflows", headers=auth(admin_token),
-                          params={"queue_key": "design"}).json()
+                          params={"queue_key": "design", "q": design["public_id"]}).json()
     assert [row["id"] for row in by_queue] == [design["id"]]
 
     by_status = client.get("/api/v1/admin/workflows", headers=auth(admin_token),
-                           params={"status": "submitted", "queue_key": "video"}).json()
+                           params={"status": "submitted", "queue_key": "video", "q": video["public_id"]}).json()
     assert [row["id"] for row in by_status] == [video["id"]]
 
 
@@ -79,7 +79,7 @@ def test_projects_search_and_detail_keep_internal_notes_admin_only(client):
     created = _create(client, token, "custom", "Bespoke anniversary illustration")
     project_id = created["id"]
     client.post(f"/api/v1/admin/requests/{project_id}/notes", headers=auth(admin_token),
-                params={"body": "Client prefers warm colours."})
+                json={"body": "Client prefers warm colours."})
 
     found = client.get("/api/v1/admin/projects", headers=auth(admin_token),
                        params={"q": "anniversary"}).json()

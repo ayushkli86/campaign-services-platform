@@ -5,6 +5,8 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from fastapi import HTTPException
+
 from app.config import settings
 
 GSM7 = (
@@ -80,10 +82,8 @@ def notify(db, user_id: int, title: str, body: str, kind: str = "info", request_
 
 
 def window_bounds(period: str, start: str | None, end: str | None):
-    """Return naive UTC datetime bounds for dashboard filters."""
+    """Return validated naive-UTC bounds for report/dashboard filters."""
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    if period == "custom" and start and end:
-        return datetime.fromisoformat(start), datetime.fromisoformat(end) + timedelta(days=1)
     mapping = {
         "today": (now.replace(hour=0, minute=0, second=0, microsecond=0), now),
         "yesterday": (now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1),
@@ -94,14 +94,53 @@ def window_bounds(period: str, start: str | None, end: str | None):
         "month": (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0), now),
     }
     if period == "previous_month":
+        if start is not None or end is not None:
+            raise HTTPException(422, "Start and end dates are only valid for a custom period")
         first_this = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         last_prev = first_this - timedelta(microseconds=1)
         first_prev = last_prev.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         return first_prev, last_prev
-    return mapping.get(period, mapping["30d"])
+    if period != "custom":
+        if period not in mapping:
+            raise HTTPException(422, "Unsupported report period")
+        if start is not None or end is not None:
+            raise HTTPException(422, "Start and end dates are only valid for a custom period")
+        return mapping[period]
+    if not start or not end:
+        raise HTTPException(422, "A custom period requires both start and end dates")
+    if len(start) > 40 or len(end) > 40:
+        raise HTTPException(422, "Custom date value is too long")
+
+    def parse_bound(value: str) -> datetime:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(422, "Custom dates must be valid ISO-8601 values")
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed
+
+    lo = parse_bound(start)
+    hi = parse_bound(end)
+    # Date-only end values represent a complete calendar day. Timestamp values
+    # are exact bounds and must not silently include another 24 hours.
+    if len(end.strip()) == 10:
+        hi += timedelta(days=1)
+    if lo >= hi:
+        raise HTTPException(422, "Start date must not be after the end date")
+    if hi - lo > timedelta(days=366 * 5 + 2):
+        raise HTTPException(422, "Custom report range cannot exceed five years")
+    return lo, hi
+
+
+MAX_FINANCIAL_AMOUNT = 2_000_000_000
 
 
 def money(items, discount: int, tax: int) -> tuple[int, int, int, int]:
     subtotal = sum(i.quantity * i.unit_price for i in items)
-    total = max(0, subtotal - discount) + tax
+    if subtotal > MAX_FINANCIAL_AMOUNT or discount > subtotal or tax > MAX_FINANCIAL_AMOUNT:
+        raise HTTPException(422, "Invoice amounts exceed the supported range or discount exceeds subtotal")
+    total = subtotal - discount + tax
+    if total > MAX_FINANCIAL_AMOUNT:
+        raise HTTPException(422, "Invoice total exceeds the supported range")
     return subtotal, discount, tax, total

@@ -5,28 +5,36 @@ import { z } from "zod";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { dateText, money } from "../lib/format";
-import type { Invoice, Project } from "../lib/types";
+import type { Invoice, Project, Quotation } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
-import { ConfirmDialog, DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
+import { ConfirmDialog, DataTable, EmptyState, Field, isOverdue, OverdueBadge, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
 
 const invoiceSchema = z.object({
   request_id: z.number().int().min(1, "Select a request"),
   quotation_id: z.number().int().default(0),
   items: z.array(z.object({
-    description: z.string().min(1).max(300),
-    quantity: z.number().int().min(1),
-    unit_price: z.number().int().min(0),
-  })).min(1),
-  discount: z.number().int().min(0).default(0),
-  tax: z.number().int().min(0).default(0),
-  issue_date: z.string().default(""),
-  due_date: z.string().default(""),
+    description: z.string().trim().min(1).max(300),
+    quantity: z.number().int().min(1).max(100000),
+    unit_price: z.number().int().min(0).max(2_000_000_000),
+  })).min(1).max(100),
+  discount: z.number().int().min(0).max(2_000_000_000).default(0),
+  tax: z.number().int().min(0).max(2_000_000_000).default(0),
+  issue_date: z.string().refine((value) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value), "Use YYYY-MM-DD"),
+  due_date: z.string().refine((value) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value), "Use YYYY-MM-DD"),
+}).superRefine((values, context) => {
+  const subtotal = values.items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
+  if (values.discount > subtotal) {
+    context.addIssue({ code: "custom", path: ["discount"], message: "Discount cannot exceed the subtotal" });
+  }
+  if (subtotal - values.discount + values.tax > 2_000_000_000) {
+    context.addIssue({ code: "custom", path: ["tax"], message: "Invoice total exceeds the supported limit" });
+  }
 });
 type InvoiceValues = z.infer<typeof invoiceSchema>;
 
 const paymentSchema = z.object({
-  amount: z.number().int().min(1, "Amount must be positive"),
+  amount: z.number().int().min(1, "Amount must be positive").max(2_000_000_000),
   method: z.string().min(1).max(40).default("manual"),
   reference: z.string().max(120).default(""),
   note: z.string().max(2000).default(""),
@@ -39,12 +47,13 @@ export default function AdminInvoices() {
   const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
   const invoices = useApiQuery<Invoice[]>(["admin", "invoices"], "/admin/invoices");
   const projects = useApiQuery<Project[]>(["admin", "projects"], "/admin/projects");
-  const form = useForm<InvoiceValues>({
+  const quotations = useApiQuery<Quotation[]>(["admin", "quotations"], "/admin/quotations");
+  const form = useForm<z.input<typeof invoiceSchema>, unknown, z.output<typeof invoiceSchema>>({
     resolver: zodResolver(invoiceSchema),
     defaultValues: { request_id: 0, quotation_id: 0, items: [{ description: "", quantity: 1, unit_price: 0 }], discount: 0, tax: 0, issue_date: "", due_date: "" },
   });
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
-  const paymentForm = useForm<PaymentValues>({
+  const paymentForm = useForm<z.input<typeof paymentSchema>, unknown, z.output<typeof paymentSchema>>({
     resolver: zodResolver(paymentSchema),
     defaultValues: { amount: 1, method: "manual", reference: "", note: "" },
   });
@@ -69,7 +78,7 @@ export default function AdminInvoices() {
     {
       invalidate: [["admin", "invoices"], ["admin", "payments"], ["client", "invoices"], ["client", "payments"], ["admin", "overview"]],
       onSuccess: () => { toast.push("Payment recorded."); setPaymentTarget(null); paymentForm.reset(); },
-      onError: (error) => { toast.push(errorMessage(error), "error"); setPaymentTarget(null); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
 
@@ -82,7 +91,7 @@ export default function AdminInvoices() {
         actions={<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "New invoice"}</button>}
       />
       {showForm && (
-        <form className="cs-panel mb-5 space-y-4 p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+        <form className="cs-panel mb-5 space-y-5 p-5 sm:p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Request" error={form.formState.errors.request_id?.message}>
               <select className="cs-input" {...form.register("request_id", { valueAsNumber: true })}>
@@ -92,7 +101,28 @@ export default function AdminInvoices() {
             </Field>
             <Field label="Issue date"><input className="cs-input" type="date" {...form.register("issue_date")} /></Field>
             <Field label="Due date"><input className="cs-input" type="date" {...form.register("due_date")} /></Field>
-            <Field label="Quotation ID (optional)"><input className="cs-input" type="number" min={0} {...form.register("quotation_id", { valueAsNumber: true })} /></Field>
+            <Field label="Accepted quotation (optional)" hint="Choose an accepted quotation to copy its request and line items. Leave blank for a manual invoice.">
+              <select
+                className="cs-input"
+                {...form.register("quotation_id", {
+                  valueAsNumber: true,
+                  onChange: (event) => {
+                    const selectedId = Number(event.target.value);
+                    const quotation = quotations.data?.find((item) => item.id === selectedId && item.status === "accepted");
+                    if (!quotation) return;
+                    form.setValue("request_id", quotation.request_id, { shouldValidate: true });
+                    form.setValue("items", quotation.items.map(({ description, quantity, unit_price }) => ({ description, quantity, unit_price })), { shouldValidate: true });
+                    form.setValue("discount", quotation.discount, { shouldValidate: true });
+                    form.setValue("tax", quotation.tax, { shouldValidate: true });
+                  },
+                })}
+              >
+                <option value={0}>Manual invoice — no quotation</option>
+                {quotations.data?.filter((item) => item.status === "accepted").map((item) => (
+                  <option key={item.id} value={item.id}>{item.public_id} · Request #{item.request_id} · {money(item.total, item.currency)}</option>
+                ))}
+              </select>
+            </Field>
           </div>
           <div>
             <div className="flex items-center justify-between">
@@ -101,18 +131,18 @@ export default function AdminInvoices() {
             </div>
             <div className="mt-3 grid gap-3">
               {fields.map((field, index) => (
-                <div key={field.id} className="grid gap-3 rounded border border-line p-3 sm:grid-cols-[2fr_0.6fr_0.8fr_auto]">
-                  <Field label="Description"><input className="cs-input" {...form.register(`items.${index}.description`)} /></Field>
-                  <Field label="Quantity"><input className="cs-input" type="number" min={1} {...form.register(`items.${index}.quantity`, { valueAsNumber: true })} /></Field>
-                  <Field label="Unit price"><input className="cs-input" type="number" min={0} {...form.register(`items.${index}.unit_price`, { valueAsNumber: true })} /></Field>
+                <div key={field.id} className="grid gap-3 rounded-xl border border-line bg-slate-50/50 p-4 sm:grid-cols-[2fr_0.6fr_0.8fr_auto]">
+                  <Field label="Description" error={form.formState.errors.items?.[index]?.description?.message}><input className="cs-input" {...form.register(`items.${index}.description`)} /></Field>
+                  <Field label="Quantity" error={form.formState.errors.items?.[index]?.quantity?.message}><input className="cs-input" type="number" min={1} max={100000} {...form.register(`items.${index}.quantity`, { valueAsNumber: true })} /></Field>
+                  <Field label="Unit price" error={form.formState.errors.items?.[index]?.unit_price?.message}><input className="cs-input" type="number" min={0} max={2_000_000_000} {...form.register(`items.${index}.unit_price`, { valueAsNumber: true })} /></Field>
                   <button className="cs-btn-secondary self-end" type="button" onClick={() => remove(index)} disabled={fields.length === 1}>Remove</button>
                 </div>
               ))}
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Discount"><input className="cs-input" type="number" min={0} {...form.register("discount", { valueAsNumber: true })} /></Field>
-            <Field label="Tax"><input className="cs-input" type="number" min={0} {...form.register("tax", { valueAsNumber: true })} /></Field>
+            <Field label="Discount" error={form.formState.errors.discount?.message}><input className="cs-input" type="number" min={0} max={2_000_000_000} {...form.register("discount", { valueAsNumber: true })} /></Field>
+            <Field label="Tax" error={form.formState.errors.tax?.message}><input className="cs-input" type="number" min={0} max={2_000_000_000} {...form.register("tax", { valueAsNumber: true })} /></Field>
           </div>
           <button className="cs-btn-primary" type="submit" disabled={create.isPending}>Issue invoice</button>
         </form>
@@ -120,16 +150,22 @@ export default function AdminInvoices() {
       <div className="cs-panel">
         <QueryPanel query={invoices} empty={<EmptyState title="No invoices yet" description="Issued invoices will appear here." />}>
           {(rows) => (
+            <>
             <DataTable
               rows={rows}
               rowKey={(row) => row.id}
               columns={[
                 { key: "id", header: "Invoice", cell: (row) => <span className="font-semibold">{row.public_id}</span> },
-                { key: "request", header: "Request", cell: (row) => `#${row.request_id}` },
-                { key: "client", header: "Client ID", cell: (row) => `#${row.client_id}` },
+                { key: "request", header: "Request", hideBelow: "md", cell: (row) => `#${row.request_id}` },
+                { key: "client", header: "Client", cell: (row) => row.client_name || `Client #${row.client_id}` },
                 { key: "total", header: "Total", cell: (row) => money(row.total, row.currency) },
-                { key: "balance", header: "Balance", cell: (row) => money(row.balance, row.currency) },
-                { key: "due", header: "Due", cell: (row) => dateText(row.due_date) },
+                { key: "balance", header: "Balance", hideBelow: "md", cell: (row) => money(row.balance, row.currency) },
+                { key: "due", header: "Due", hideBelow: "lg", cell: (row) => (
+                  <span className={isOverdue(row.due_date) && Number(row.balance) > 0 ? "cs-overdue" : "text-muted"}>
+                    <span className="block">{dateText(row.due_date)}</span>
+                    {Number(row.balance) > 0 && <OverdueBadge dueAt={row.due_date} />}
+                  </span>
+                ) },
                 { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
                 {
                   key: "actions",
@@ -140,6 +176,7 @@ export default function AdminInvoices() {
                 },
               ]}
             />
+            </>
           )}
         </QueryPanel>
       </div>
@@ -160,7 +197,7 @@ export default function AdminInvoices() {
         {paymentTarget && (
           <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => event.preventDefault()}>
             <Field label="Amount" error={paymentForm.formState.errors.amount?.message}>
-              <input className="cs-input" type="number" min={1} {...paymentForm.register("amount", { valueAsNumber: true })} />
+              <input className="cs-input" type="number" min={1} max={2_000_000_000} {...paymentForm.register("amount", { valueAsNumber: true })} />
             </Field>
             <Field label="Method"><input className="cs-input" {...paymentForm.register("method")} /></Field>
             <Field label="Reference"><input className="cs-input" {...paymentForm.register("reference")} /></Field>

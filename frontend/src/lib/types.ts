@@ -112,6 +112,7 @@ export interface Quotation {
   public_id: string;
   request_id: number;
   client_id: number;
+  client_name?: string | null;
   status: string;
   currency: string;
   subtotal: number;
@@ -131,6 +132,7 @@ export interface Invoice {
   request_id: number;
   quotation_id?: number | null;
   client_id: number;
+  client_name?: string | null;
   currency: string;
   subtotal: number;
   discount: number;
@@ -295,6 +297,8 @@ export interface FinanceReport {
   net_received: number;
   outstanding: number;
   invoices: Array<{ invoice_id: number; public_id: string; client_id: number; total: number; amount_paid: number; balance: number; status: string }>;
+  invoice_count: number;
+  invoices_truncated: boolean;
   revenue_by_service: Record<string, number>;
 }
 

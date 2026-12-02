@@ -119,7 +119,7 @@ def test_submission_snapshot_is_visible_in_client_and_admin(client, sms_settings
     assert row["requested_send_at"] == "2026-12-10T09:30"
 
 
-def test_super_admin_can_use_admin_endpoints(client, sms_settings):
+def test_super_admin_can_use_admin_endpoints(client, sms_settings, monkeypatch):
     """The seeded administrator uses super_admin; the queue must not hide it."""
     super_admin_email, super_admin_password = make_user("super_admin")[1:]
     super_admin_token = login(client, super_admin_email, super_admin_password)
@@ -136,6 +136,13 @@ def test_super_admin_can_use_admin_endpoints(client, sms_settings):
                if item["request_id"] == submitted.json()["request_id"])
     assert row["estimate"]["total_npr"] > 0
 
+    # Do not call a live SMS provider from tests. Verify the role gate while
+    # keeping the external integration deterministic and offline.
+    async def fake_credits(self):
+        return {"credits": 123}
+
+    monkeypatch.setattr("app.main.AakashSMS.credits", fake_credits)
+
     # The admin pages load these alongside the SMS queue; a super_admin must
     # not be locked out of the operational endpoints in legacy main.py routes.
     for path in ("/api/v1/admin/aakashsms/credits", "/api/v1/admin/queues/bulk_sms",
@@ -150,3 +157,24 @@ def test_sms_settings_reject_invalid_numbers(client, admin_token):
         denied = client.patch("/api/v1/admin/settings", headers=auth(admin_token),
                               json=[{"key": key, "value": value}])
         assert denied.status_code == 400, denied.text
+
+
+def test_sms_validation_rejects_missing_fields_and_unknown_properties(client):
+    email, password = register(client, "sms-schema")
+    token = login(client, email, password)
+
+    missing = client.post(
+        "/api/v1/client/sms/validate", headers=auth(token),
+        json={"message_text": "Hello"},
+    )
+    assert missing.status_code == 422
+
+    unknown = client.post(
+        "/api/v1/client/sms/validate", headers=auth(token),
+        json={
+            "message_text": "Hello",
+            "recipients": ["9841234567"],
+            "send_now": True,
+        },
+    )
+    assert unknown.status_code == 422

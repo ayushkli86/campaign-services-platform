@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, selectinload
 
 from app.audit import record
 from app.catalog import canonical_status
+from app.workflow_states import TERMINAL_STAGES
 from app.db import get_db
 from app.events import publish
 from app.models import Notification, ProjectMessage, ServiceRequest, User
@@ -44,9 +45,13 @@ def client_messages(request_id: int | None = None, db: Session = Depends(get_db)
                     user: User = Depends(current_user)):
     query = select(ProjectMessage).join(ServiceRequest, ProjectMessage.request_id == ServiceRequest.id)
     query = query.where(ServiceRequest.client_id == user.id, ProjectMessage.is_internal.is_(False))
-    if request_id:
+    if request_id is not None:
         query = query.where(ProjectMessage.request_id == request_id)
-    rows = db.scalars(query.order_by(ProjectMessage.created_at.asc())).all()
+    rows = db.scalars(
+        query.options(selectinload(ProjectMessage.sender))
+        .order_by(ProjectMessage.created_at.desc(), ProjectMessage.id.desc()).limit(500)
+    ).all()
+    rows.reverse()
     return [_message_out(m) for m in rows]
 
 
@@ -72,16 +77,20 @@ def client_send_message(data: ProjectMessageIn, db: Session = Depends(get_db),
 
 
 @router.get("/admin/messages")
-def admin_messages(request_id: int | None = None, skip: int = 0,
-                   limit: int = Query(100, le=500), db: Session = Depends(get_db),
+def admin_messages(request_id: int | None = None, skip: int = Query(0, ge=0),
+                   limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db),
                    user: User = Depends(require_roles(*MANAGE))):
     query = select(ProjectMessage)
-    if request_id:
+    if request_id is not None:
         query = query.where(ProjectMessage.request_id == request_id)
     if user.role == "staff":
         allowed = select(ServiceRequest.id).where(ServiceRequest.assigned_to == user.id)
         query = query.where(ProjectMessage.request_id.in_(allowed))
-    rows = db.scalars(query.order_by(ProjectMessage.created_at.desc()).offset(skip).limit(limit)).all()
+    rows = db.scalars(
+        query.options(selectinload(ProjectMessage.sender))
+        .order_by(ProjectMessage.created_at.desc(), ProjectMessage.id.desc())
+        .offset(skip).limit(limit)
+    ).all()
     return [_message_out(m) for m in rows]
 
 
@@ -131,9 +140,11 @@ def mark_read(notification_id: int, db: Session = Depends(get_db), user: User = 
 
 @router.post("/client/notifications/read-all")
 def mark_all_read(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    for n in db.scalars(select(Notification).where(Notification.user_id == user.id,
-                                                   Notification.is_read.is_(False))).all():
-        n.is_read = True
+    db.execute(
+        update(Notification).where(
+            Notification.user_id == user.id, Notification.is_read.is_(False)
+        ).values(is_read=True)
+    )
     db.commit()
     return {"updated": True}
 
@@ -152,6 +163,8 @@ def request_revision(request_id: int, data: RevisionIn, db: Session = Depends(ge
                      user: User = Depends(current_user)):
     from app.models import Revision
     req = _assert_client_request(db, request_id, user.id)
+    if canonical_status(req.status) in TERMINAL_STAGES:
+        raise HTTPException(409, "A request in a final stage cannot receive revisions")
     r = Revision(request_id=req.id, requested_by=user.id, body=data.body)
     db.add(r)
     req.status = "revision_requested"
@@ -168,7 +181,7 @@ def list_revisions(request_id: int, db: Session = Depends(get_db), user: User = 
     from app.models import Revision
     _assert_client_request(db, request_id, user.id)
     rows = db.scalars(select(Revision).where(Revision.request_id == request_id)
-                      .order_by(Revision.created_at.desc())).all()
+                      .order_by(Revision.created_at.desc(), Revision.id.desc()).limit(300)).all()
     return [{"id": r.id, "body": r.body, "resolved": r.resolved, "created_at": r.created_at} for r in rows]
 
 
@@ -180,6 +193,10 @@ def resolve_revision(revision_id: int, db: Session = Depends(get_db),
     if not r:
         raise HTTPException(404, "Revision not found")
     req = _assert_staff_request(db, r.request_id, user)
+    if r.resolved:
+        raise HTTPException(409, "This revision has already been resolved")
+    if canonical_status(req.status) in TERMINAL_STAGES:
+        raise HTTPException(409, "A request in a final stage cannot be reopened by a revision")
     r.resolved = True
     req.status = "working"
     record(db, user, "revision_resolved", "service_request", req.id)
@@ -194,30 +211,37 @@ def resolve_revision(revision_id: int, db: Session = Depends(get_db),
 @router.get("/admin/revisions")
 def list_all_revisions(
     unresolved_only: bool = Query(default=False),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=300),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*MANAGE)),
 ):
-    """Cross-project revision queue for administrators and assigned staff."""
+    """Paginated revision queue, scoped to assigned requests for staff."""
     from app.models import Revision
 
-    query = select(Revision).order_by(Revision.created_at.desc())
+    query = (
+        select(Revision, ServiceRequest, User)
+        .join(ServiceRequest, Revision.request_id == ServiceRequest.id)
+        .outerjoin(User, User.id == Revision.requested_by)
+        .order_by(Revision.created_at.desc(), Revision.id.desc())
+    )
     if unresolved_only:
         query = query.where(Revision.resolved.is_(False))
-    rows = db.scalars(query.limit(300)).all()
-    output = []
-    for revision in rows:
-        request = db.get(ServiceRequest, revision.request_id)
-        if not request:
-            continue
-        if user.role == "staff" and request.assigned_to != user.id:
-            continue
-        requester = db.get(User, revision.requested_by)
-        output.append({
-            "id": revision.id, "request_id": revision.request_id,
-            "public_id": request.public_id, "title": request.title,
+    if user.role == "staff":
+        query = query.where(ServiceRequest.assigned_to == user.id)
+
+    rows = db.execute(query.offset(skip).limit(limit)).all()
+    return [
+        {
+            "id": revision.id,
+            "request_id": revision.request_id,
+            "public_id": request.public_id,
+            "title": request.title,
             "request_status": canonical_status(request.status),
-            "body": revision.body, "resolved": revision.resolved,
+            "body": revision.body,
+            "resolved": revision.resolved,
             "requested_by": requester.name if requester else None,
             "created_at": revision.created_at,
-        })
-    return output
+        }
+        for revision, request, requester in rows
+    ]

@@ -25,7 +25,7 @@ export default function AdminStaff() {
   const [showForm, setShowForm] = useState(false);
   const [deactivate, setDeactivate] = useState<StaffUser | null>(null);
   const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff");
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { name: "", email: "", password: "", role: "staff", phone: "", service_types: "" },
   });
@@ -55,7 +55,7 @@ export default function AdminStaff() {
         actions={<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "Add staff"}</button>}
       />
       {showForm && (
-        <form className="cs-panel mb-5 grid gap-4 p-6 sm:grid-cols-2" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+        <form className="cs-panel mb-5 grid gap-5 p-5 sm:grid-cols-2 sm:p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
           <Field label="Name" error={form.formState.errors.name?.message}><input className="cs-input" {...form.register("name")} /></Field>
           <Field label="Email" error={form.formState.errors.email?.message}><input className="cs-input" type="email" {...form.register("email")} /></Field>
           <Field label="Temporary password" error={form.formState.errors.password?.message}><input className="cs-input" type="password" {...form.register("password")} /></Field>
@@ -118,7 +118,7 @@ export default function AdminStaff() {
                     <button className="cs-btn-ghost" type="button" onClick={() => update.mutate({ id: row.id, patch: { is_active: true } })}>Reactivate</button>
                   ),
                 },
-                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+                { key: "created", header: "Created", hideBelow: "md", cell: (row) => dateText(row.created_at) },
               ]}
             />
           )}

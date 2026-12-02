@@ -107,9 +107,9 @@ export default function PaymentHistory() {
                       </span>
                     ),
                   },
-                  { key: "method", header: "Method", cell: (row) => <span className="capitalize text-muted">{row.method || "—"}</span> },
+                  { key: "method", header: "Method", hideBelow: "md", cell: (row) => <span className="capitalize text-muted">{row.method || "—"}</span> },
                   { key: "reference", header: "Note / reference", cell: (row) => <span className="text-muted">{row.reference || "—"}</span> },
-                  { key: "date", header: "Date", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.created_at)}</span> },
+                  { key: "date", header: "Date", hideBelow: "md", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.created_at)}</span> },
                 ]}
               />
             </SectionCard>

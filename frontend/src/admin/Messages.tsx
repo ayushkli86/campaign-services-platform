@@ -21,7 +21,7 @@ export default function AdminMessages() {
     ["admin", "messages", requestId], "/admin/messages",
     requestId ? { request_id: requestId } : undefined, Boolean(requestId), true,
   );
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { body: "", is_internal: false } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { body: "", is_internal: false } });
   const send = useApiMutation<Message, Values>(
     (values) => api.post("/admin/messages", { request_id: requestId, body: values.body, is_internal: values.is_internal }),
     {
@@ -34,7 +34,7 @@ export default function AdminMessages() {
   return (
     <>
       <PageHeader eyebrow="Operations center" title="Messages" description="Client-visible messages and staff-only internal notes." />
-      <div className="cs-panel max-w-xl p-5">
+      <div className="cs-panel max-w-xl p-5 sm:p-6">
         <Field label="Project" hint="Internal notes marked below are never visible in client views.">
           <select className="cs-input" value={requestId} onChange={(event) => setRequestId(event.target.value ? Number(event.target.value) : "")}>
             <option value="">Choose a project</option>
@@ -46,7 +46,7 @@ export default function AdminMessages() {
         <div className="cs-panel mt-5"><EmptyState title="Select a project" description="Messages for the selected project will appear here." /></div>
       ) : (
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_0.6fr]">
-          <section className="cs-panel p-5">
+          <section className="cs-panel p-5 sm:p-6">
             <h2 className="font-display font-bold">Conversation</h2>
             <QueryPanel query={messages} empty={<EmptyState title="No messages yet" description="There are no messages for this project." />}>
               {(rows) => (

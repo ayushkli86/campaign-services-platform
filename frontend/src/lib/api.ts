@@ -80,9 +80,10 @@ export const api = {
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };
 
-/** The API returns absolute paths such as /api/v1/files/1/download. Never prefix them twice. */
+/** Resolve server-issued signed paths against the API origin, not the frontend origin. */
 function signedUrl(url: string): string {
-  return url.startsWith("/api/") ? url : `${API_BASE}${url}`;
+  const apiOrigin = new URL(API_BASE, window.location.origin).origin;
+  return new URL(url, apiOrigin).toString();
 }
 
 /** Files are private: resolve a signed URL, then fetch it with the bearer token. */

@@ -124,3 +124,58 @@ def test_sms_submission_routes_to_review_without_sending(client, monkeypatch):
                if r["id"] == submitted.json()["request_id"])
     assert row["queue"] == "SMS Queue"
     assert FakeProvider.calls == []
+
+
+def test_workflow_search_and_legacy_status_filter_are_applied_in_database(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "workflow-search-owner")
+    token = login(client, email, password)
+    created = _create_request(client, token, "photo_editing")
+
+    with TestSession() as db:
+        request = db.get(ServiceRequest, created["id"])
+        request.status = "completed"
+        db.commit()
+
+    filtered = client.get(
+        "/api/v1/admin/workflows",
+        headers=auth(admin_token),
+        params={"status": "finished", "q": "Photo Editing Queue", "limit": 1},
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert len(filtered.json()) == 1
+    assert filtered.json()[0]["id"] == created["id"]
+    assert filtered.json()[0]["status"] == "finished"
+
+
+def test_workflow_board_rejects_negative_offset(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    response = client.get("/api/v1/admin/workflows?skip=-1", headers=auth(admin_token))
+    assert response.status_code == 422
+
+
+def test_queue_search_is_applied_before_limit_and_pagination_is_validated(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    email, password = register(client, "queue-search-owner")
+    token = login(client, email, password)
+    match = _create_request(client, token, "photo_editing")
+    newer = _create_request(client, token, "photo_editing")
+
+    with TestSession() as db:
+        db.get(ServiceRequest, match["id"]).title = "Unique queue needle"
+        db.get(ServiceRequest, newer["id"]).title = "Different title"
+        db.commit()
+
+    response = client.get(
+        "/api/v1/admin/queues/photo_editing",
+        headers=auth(admin_token),
+        params={"q": "Unique queue needle", "limit": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()] == [match["id"]]
+    assert client.get(
+        "/api/v1/admin/queues/photo_editing?skip=-1", headers=auth(admin_token)
+    ).status_code == 422

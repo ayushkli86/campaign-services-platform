@@ -18,12 +18,12 @@ export default function AuditLogs() {
               columns={[
                 { key: "id", header: "ID", cell: (row) => `#${row.id}` },
                 { key: "action", header: "Action", cell: (row) => <span className="font-medium">{row.action}</span> },
-                { key: "entity", header: "Entity", cell: (row) => `${row.entity_type} #${row.entity_id}` },
-                { key: "actor", header: "Actor ID", cell: (row) => `#${row.actor_id}` },
-                { key: "previous", header: "Previous", cell: (row) => row.previous_value || "—" },
-                { key: "new", header: "New", cell: (row) => row.new_value || "—" },
+                { key: "entity", header: "Entity", hideBelow: "md", cell: (row) => `${row.entity_type} #${row.entity_id}` },
+                { key: "actor", header: "Actor ID", hideBelow: "md", cell: (row) => `#${row.actor_id}` },
+                { key: "previous", header: "Previous", hideBelow: "lg", cell: (row) => row.previous_value || "—" },
+                { key: "new", header: "New", hideBelow: "lg", cell: (row) => row.new_value || "—" },
                 { key: "result", header: "Result", cell: (row) => row.result },
-                { key: "date", header: "Date", cell: (row) => dateText(row.created_at) },
+                { key: "date", header: "Date", hideBelow: "md", cell: (row) => dateText(row.created_at) },
               ]}
             />
           )}

@@ -9,7 +9,7 @@ import { useApiMutation, useApiQuery } from "../lib/query";
 import { bytes, dateText, label, money, REQUEST_STATUSES } from "../lib/format";
 import type { Attachment, Message, Project, StaffUser } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
-import { ConfirmDialog, DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
+import { ConfirmDialog, DataTable, EmptyState, Field, isOverdue, OverdueBadge, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
 
 export default function AdminProjects() {
@@ -40,20 +40,27 @@ export default function AdminProjects() {
       <div className="cs-panel">
         <QueryPanel query={projects} empty={<EmptyState title="No projects found" description="No requests match the current filters." />}>
           {(rows) => (
+            <>
             <DataTable
               rows={rows}
               rowKey={(row) => row.id}
               columns={[
                 { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
                 { key: "title", header: "Title", cell: (row) => row.title },
-                { key: "service", header: "Service", cell: (row) => label(row.service_type) },
-                { key: "queue", header: "Queue", cell: (row) => row.queue_key || "—" },
-                { key: "client", header: "Client ID", cell: (row) => `#${row.client_id ?? "—"}` },
+                { key: "service", header: "Service", hideBelow: "sm", cell: (row) => label(row.service_type) },
+                { key: "queue", header: "Queue", hideBelow: "md", cell: (row) => row.queue_key || "—" },
+                { key: "client", header: "Client ID", hideBelow: "md", cell: (row) => `#${row.client_id ?? "—"}` },
                 { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
-                { key: "deadline", header: "Deadline", cell: (row) => dateText(row.deadline) },
-                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+                { key: "deadline", header: "Deadline", hideBelow: "lg", cell: (row) => (
+                  <span className={isOverdue(row.deadline) && !["finished", "cancelled", "rejected"].includes(row.status) ? "cs-overdue" : "text-muted"}>
+                    <span className="block">{dateText(row.deadline)}</span>
+                    {!["finished", "cancelled", "rejected"].includes(row.status) && <OverdueBadge dueAt={row.deadline} />}
+                  </span>
+                ) },
+                { key: "created", header: "Created", hideBelow: "lg", cell: (row) => dateText(row.created_at) },
               ]}
             />
+            </>
           )}
         </QueryPanel>
       </div>
@@ -74,6 +81,7 @@ export function AdminProjectDetail() {
   const [completionOpen, setCompletionOpen] = useState(false);
   const [approveTarget, setApproveTarget] = useState<Attachment | null>(null);
   const [upload, setUpload] = useState<File | null>(null);
+  const [uploadInputKey, setUploadInputKey] = useState(0);
   const [kind, setKind] = useState<"draft" | "deliverable">("draft");
 
   const project = useApiQuery<Project>(["admin", "projects", id], `/admin/projects/${id}`, undefined, Number.isFinite(id), true);
@@ -81,9 +89,9 @@ export function AdminProjectDetail() {
   const messages = useApiQuery<Message[]>(["admin", "messages", id], "/admin/messages", { request_id: id }, Number.isFinite(id));
   const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff", undefined, canManage);
 
-  const quoteForm = useForm<z.infer<typeof quoteSchema>>({ resolver: zodResolver(quoteSchema), defaultValues: { amount: 0, currency: "NPR" } });
-  const noteForm = useForm<z.infer<typeof noteSchema>>({ resolver: zodResolver(noteSchema), defaultValues: { body: "" } });
-  const messageForm = useForm<z.infer<typeof messageSchema>>({ resolver: zodResolver(messageSchema), defaultValues: { body: "", is_internal: false } });
+  const quoteForm = useForm<z.input<typeof quoteSchema>, unknown, z.output<typeof quoteSchema>>({ resolver: zodResolver(quoteSchema), defaultValues: { amount: 0, currency: "NPR" } });
+  const noteForm = useForm<z.input<typeof noteSchema>, unknown, z.output<typeof noteSchema>>({ resolver: zodResolver(noteSchema), defaultValues: { body: "" } });
+  const messageForm = useForm<z.input<typeof messageSchema>, unknown, z.output<typeof messageSchema>>({ resolver: zodResolver(messageSchema), defaultValues: { body: "", is_internal: false } });
 
   const statusMutation = useApiMutation<{ id: number; status: string }, { id: number; status: string }>(
     ({ id: requestId, status }) => api.post(`/admin/requests/${requestId}/status`, { status }),
@@ -118,7 +126,7 @@ export function AdminProjectDetail() {
     },
   );
   const noteMutation = useApiMutation<{ internal_notes: string }, z.infer<typeof noteSchema>>(
-    (values) => api.post(`/admin/requests/${id}/notes`, {}, { body: values.body }),
+    (values) => api.post(`/admin/requests/${id}/notes`, { body: values.body }),
     {
       invalidate: [["admin", "projects", id]],
       onSuccess: () => { toast.push("Internal note added."); noteForm.reset(); },
@@ -142,7 +150,11 @@ export function AdminProjectDetail() {
     },
     {
       invalidate: [["admin", "files", id], ["client", "deliverables"]],
-      onSuccess: () => { toast.push("File uploaded."); setUpload(null); },
+      onSuccess: () => {
+        toast.push("File uploaded.");
+        setUpload(null);
+        setUploadInputKey((key) => key + 1);
+      },
       onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
@@ -247,7 +259,7 @@ export function AdminProjectDetail() {
                   {canManage && (
                     <div className="flex flex-wrap items-end gap-3">
                       <Field label="Upload">
-                        <input className="cs-input" type="file" onChange={(event) => setUpload(event.target.files?.[0] || null)} />
+                        <input key={uploadInputKey} className="cs-input" type="file" onChange={(event) => setUpload(event.target.files?.[0] || null)} />
                       </Field>
                       <Field label="Kind">
                         <select className="cs-input" value={kind} onChange={(event) => setKind(event.target.value as "draft" | "deliverable")}>

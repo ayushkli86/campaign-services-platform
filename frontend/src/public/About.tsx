@@ -12,7 +12,7 @@ export default function About() {
       <QueryPanel query={settings}>
         {(data) => (
           <div className="grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
-            <div className="cs-panel p-7">
+            <div className="cs-panel p-5 sm:p-7">
               <h2 className="font-display text-xl font-bold">{data.business_name}</h2>
               <p className="mt-3 text-sm leading-7 text-muted">{data.tagline}</p>
               <p className="mt-4 text-sm leading-7 text-muted">

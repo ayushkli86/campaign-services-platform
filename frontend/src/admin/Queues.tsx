@@ -56,7 +56,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
   const staff = useApiQuery<StaffUser[]>(["admin", "staff"], "/admin/staff", undefined, canManage);
   const [completionTarget, setCompletionTarget] = useState<number | null>(null);
   const [noteTarget, setNoteTarget] = useState<number | null>(null);
-  const noteForm = useForm<NoteValues>({ resolver: zodResolver(noteSchema), defaultValues: { body: "" } });
+  const noteForm = useForm<z.input<typeof noteSchema>, unknown, z.output<typeof noteSchema>>({ resolver: zodResolver(noteSchema), defaultValues: { body: "" } });
   const isExternalQueue = serviceType === "social_media" || serviceType === "advertising";
 
   const statusMutation = useApiMutation<{ id: number; status: string }, { id: number; status: string }>(
@@ -76,7 +76,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
     },
   );
   const noteMutation = useApiMutation<{ internal_notes: string }, { id: number; body: string }>(
-    ({ id, body }) => api.post(`/admin/requests/${id}/notes`, {}, { body }),
+    ({ id, body }) => api.post(`/admin/requests/${id}/notes`, { body }),
     {
       invalidate: [["admin", "projects"]],
       onSuccess: () => { toast.push("Internal note added."); setNoteTarget(null); noteForm.reset(); },
@@ -87,12 +87,12 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
   return (
     <>
       <PageHeader eyebrow="Operations center" title={title} description="One canonical queue view, loaded from the central request system. Staff see only requests assigned to them." />
-      <div className="cs-panel mb-5 flex flex-wrap items-center gap-3 p-5">
-        <label className="grid gap-1 text-sm" htmlFor="queue-search">
+      <div className="cs-panel mb-5 flex flex-wrap items-end gap-4 p-5 sm:p-6">
+        <label className="grid w-full min-w-0 gap-1 text-sm sm:w-auto" htmlFor="queue-search">
           <span className="text-muted">Search this queue</span>
           <input
             id="queue-search"
-            className="cs-input min-w-72"
+            className="cs-input w-full min-w-0 sm:min-w-72"
             placeholder="Reference, title, client or service"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -107,6 +107,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
       <div className="cs-panel">
         <QueryPanel query={rows} empty={<EmptyState title="This queue is empty" description="There are no requests of this service type." />}>
           {(data) => (
+            <>
             <DataTable
               rows={data}
               rowKey={(row) => row.id}
@@ -114,8 +115,8 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
                 { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
                 { key: "title", header: "Title", cell: (row) => <><span className="font-semibold">{row.title}</span><br /><span className="text-xs text-muted">{row.client || "Client"}</span></> },
                 { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
-                { key: "assigned", header: "Assigned", cell: (row) => (row.assigned_to ? `#${row.assigned_to}` : "Unassigned") },
-                { key: "created", header: "Created", cell: (row) => dateText(row.created_at) },
+                { key: "assigned", header: "Assigned", hideBelow: "md", cell: (row) => (row.assigned_to ? `#${row.assigned_to}` : "Unassigned") },
+                { key: "created", header: "Created", hideBelow: "lg", cell: (row) => dateText(row.created_at) },
                 {
                   key: "actions",
                   header: "Actions",
@@ -155,6 +156,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
                 },
               ]}
             />
+            </>
           )}
         </QueryPanel>
       </div>

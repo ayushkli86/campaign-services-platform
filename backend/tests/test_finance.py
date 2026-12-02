@@ -33,6 +33,9 @@ def test_quotation_invoice_partial_payment_refund_and_reports(client):
     q = quote.json()
     assert (q["subtotal"], q["discount"], q["tax"], q["total"]) == (5000, 500, 250, 4750)
 
+    accepted = client.post(f"/api/v1/client/quotations/{q['id']}/accept", headers=auth(client_token))
+    assert accepted.status_code == 200, accepted.text
+
     invoice = client.post("/api/v1/admin/invoices", headers=auth(admin_token), json={
         "request_id": request_id, "quotation_id": q["id"],
         "items": [{"description": "Service fee", "quantity": 2, "unit_price": 2500}],
@@ -41,6 +44,11 @@ def test_quotation_invoice_partial_payment_refund_and_reports(client):
     assert invoice.status_code == 201, invoice.text
     inv = invoice.json()
     assert inv["total"] == 4750 and inv["balance"] == 4750 and inv["status"] == "unpaid"
+
+    admin_invoice = client.get("/api/v1/admin/invoices", headers=auth(admin_token)).json()
+    admin_quotation = client.get("/api/v1/admin/quotations", headers=auth(admin_token)).json()
+    assert next(row for row in admin_invoice if row["id"] == inv["id"])["client_name"]
+    assert next(row for row in admin_quotation if row["id"] == q["id"])["client_name"]
 
     assert client.get(f"/api/v1/client/invoices/{inv['id']}", headers=auth(client_token)).json()["id"] == inv["id"]
     other_email, other_password = register(client, "otherfinance")
@@ -75,5 +83,8 @@ def test_quotation_invoice_partial_payment_refund_and_reports(client):
     assert report["payments_received"] == 3000
     assert report["refunds"] == 500 and report["net_received"] == 2500
     assert report["outstanding"] >= 2250
+    assert report["invoice_count"] >= 1
+    assert report["invoices_truncated"] is False
+    assert report["revenue_by_service"].get("custom", 0) >= 4750
 
     assert client.get("/api/v1/admin/reports/finance", headers=auth(client_token)).status_code == 403

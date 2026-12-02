@@ -52,3 +52,50 @@ def test_admin_revision_queue_lists_and_resolves(client):
     after = client.get("/api/v1/admin/revisions", headers=auth(admin_token),
                        params={"unresolved_only": True}).json()
     assert all(row["id"] != match["id"] for row in after)
+
+
+def test_staff_revision_queue_filters_before_pagination(client):
+    staff_id, staff_email, staff_password = make_user("staff")
+    staff_token = login(client, staff_email, staff_password)
+    admin_email, admin_password = make_user("admin")[1:]
+    admin_token = login(client, admin_email, admin_password)
+
+    client_email, client_password = register(client, "revision-scope")
+    client_token = login(client, client_email, client_password)
+
+    assigned_request = client.post(
+        "/api/v1/client/requests", headers=auth(client_token), json={
+            "service_type": "custom", "title": "Assigned older request",
+            "description": "Assigned work", "request_data": {},
+        },
+    ).json()
+    client.post(
+        f"/api/v1/client/requests/{assigned_request['id']}/revision",
+        headers=auth(client_token), json={"body": "Older assigned revision"},
+    )
+    assignment = client.post(
+        f"/api/v1/admin/requests/{assigned_request['id']}/assign",
+        headers=auth(admin_token), json={"staff_id": staff_id},
+    )
+    assert assignment.status_code == 200, assignment.text
+
+    unassigned_request = client.post(
+        "/api/v1/client/requests", headers=auth(client_token), json={
+            "service_type": "custom", "title": "Newer unassigned request",
+            "description": "Unassigned work", "request_data": {},
+        },
+    ).json()
+    client.post(
+        f"/api/v1/client/requests/{unassigned_request['id']}/revision",
+        headers=auth(client_token), json={"body": "Newer unassigned revision"},
+    )
+
+    queue = client.get(
+        "/api/v1/admin/revisions", headers=auth(staff_token),
+        params={"unresolved_only": True, "limit": 1},
+    )
+    assert queue.status_code == 200, queue.text
+    rows = queue.json()
+    assert len(rows) == 1
+    assert rows[0]["request_id"] == assigned_request["id"]
+    assert rows[0]["body"] == "Older assigned revision"

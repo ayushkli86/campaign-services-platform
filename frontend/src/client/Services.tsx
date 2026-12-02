@@ -62,7 +62,7 @@ export default function ClientServices() {
 
           return (
             <>
-              <div className="mb-5 flex flex-col gap-3 rounded-lg border border-line bg-white p-3 shadow-panel sm:flex-row sm:items-end sm:justify-between">
+              <div className="mb-6 flex flex-col gap-3 rounded-xl border border-line bg-white p-4 shadow-panel sm:flex-row sm:items-end sm:justify-between">
                 <div className="w-full sm:w-72">
                   <Field label="Find a service">
                     <div className="relative">
@@ -98,7 +98,7 @@ export default function ClientServices() {
                   {rows.map((service) => {
                     const { icon: Icon, tone } = visualFor(service.type);
                     return (
-                      <article key={service.type} className="cs-panel flex flex-col p-5 transition-colors hover:border-brand-600">
+                      <article key={service.type} className="cs-panel flex flex-col p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-panel-hover">
                         <span className={`flex h-10 w-10 items-center justify-center rounded-lg ring-1 ${tone}`}>
                           <Icon size={18} />
                         </span>

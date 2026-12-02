@@ -10,3 +10,6 @@ uploads/
 *.db
 *.sqlite
 *.sqlite3
+
+# Generated cPanel release archives and checksums
+/artifacts/

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Inbox, Loader2, X } from "lucide-react";
 import { label } from "../lib/format";
 import { errorMessage } from "../lib/api";
@@ -36,8 +36,10 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-4 py-14 text-center">
-      <Inbox size={28} className="text-slate-300" />
+    <div className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100" aria-hidden>
+        <Inbox size={22} className="text-slate-400" />
+      </span>
       <p className="font-display text-base font-bold">{title}</p>
       {description && <p className="max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
@@ -46,29 +48,66 @@ export function EmptyState({ title, description, action }: { title: string; desc
 }
 
 const statusStyles: Record<string, string> = {
+  // Success / done
   completed: "bg-emerald-50 text-emerald-800 border-emerald-200",
   approved: "bg-emerald-50 text-emerald-800 border-emerald-200",
   paid: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  finished: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  active: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  converted: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  verified: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  published: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  connected: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  delivery_confirmed: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  open: "bg-sky-50 text-sky-800 border-sky-200",
+  new: "bg-sky-50 text-sky-800 border-sky-200",
+  reviewed: "bg-sky-50 text-sky-800 border-sky-200",
+
+  // Incoming / queued
   submitted: "bg-sky-50 text-sky-800 border-sky-200",
   queued: "bg-sky-50 text-sky-800 border-sky-200",
+  sent: "bg-sky-50 text-sky-800 border-sky-200",
+  under_review: "bg-sky-50 text-sky-800 border-sky-200",
+
+  // In progress
   in_progress: "bg-indigo-50 text-indigo-800 border-indigo-200",
   working: "bg-indigo-50 text-indigo-800 border-indigo-200",
-  information_required: "bg-amber-50 text-amber-800 border-amber-200",
   internal_review: "bg-violet-50 text-violet-800 border-violet-200",
-  sent: "bg-sky-50 text-sky-800 border-sky-200",
+  client_review: "bg-violet-50 text-violet-800 border-violet-200",
+  submitting: "bg-indigo-50 text-indigo-800 border-indigo-200",
+
+  // Waiting / attention
+  information_required: "bg-amber-50 text-amber-800 border-amber-200",
   awaiting_review: "bg-amber-50 text-amber-800 border-amber-200",
   awaiting_quote: "bg-amber-50 text-amber-800 border-amber-200",
   awaiting_client_approval: "bg-amber-50 text-amber-800 border-amber-200",
-  client_review: "bg-violet-50 text-violet-800 border-violet-200",
-  revision_requested: "bg-orange-50 text-orange-800 border-orange-200",
-  on_hold: "bg-slate-100 text-slate-600 border-slate-200",
-  finished: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  unknown: "bg-red-50 text-red-800 border-red-200",
-  failed: "bg-red-50 text-red-800 border-red-200",
-  rejected: "bg-red-50 text-red-800 border-red-200",
-  cancelled: "bg-slate-100 text-slate-600 border-slate-200",
   unpaid: "bg-amber-50 text-amber-800 border-amber-200",
   partial: "bg-amber-50 text-amber-800 border-amber-200",
+  partially_delivered: "bg-amber-50 text-amber-800 border-amber-200",
+  unverified: "bg-amber-50 text-amber-800 border-amber-200",
+  expired: "bg-amber-50 text-amber-800 border-amber-200",
+  revision_requested: "bg-orange-50 text-orange-800 border-orange-200",
+
+  // Priority
+  low: "bg-slate-100 text-slate-600 border-slate-200",
+  normal: "bg-sky-50 text-sky-800 border-sky-200",
+  high: "bg-amber-50 text-amber-800 border-amber-200",
+  urgent: "bg-red-50 text-red-800 border-red-200",
+
+  // Neutral / terminal negative
+  on_hold: "bg-slate-100 text-slate-600 border-slate-200",
+  inactive: "bg-slate-100 text-slate-600 border-slate-200",
+  draft: "bg-slate-100 text-slate-600 border-slate-200",
+  paused: "bg-slate-100 text-slate-600 border-slate-200",
+  duplicate: "bg-slate-100 text-slate-600 border-slate-200",
+  closed: "bg-slate-100 text-slate-600 border-slate-200",
+  cancelled: "bg-slate-100 text-slate-600 border-slate-200",
+  unknown: "bg-red-50 text-red-800 border-red-200",
+  failed: "bg-red-50 text-red-800 border-red-200",
+  delivery_failed: "bg-red-50 text-red-800 border-red-200",
+  invalid: "bg-red-50 text-red-800 border-red-200",
+  validation_failed: "bg-red-50 text-red-800 border-red-200",
+  rejected: "bg-red-50 text-red-800 border-red-200",
 };
 
 export function StatusBadge({ value }: { value: string | null | undefined }) {
@@ -81,11 +120,31 @@ export function StatusBadge({ value }: { value: string | null | undefined }) {
   );
 }
 
+/** Compact overdue indicator for due dates and SLA-style age warnings. */
+export function OverdueBadge({ dueAt, label: customLabel = "Overdue" }: { dueAt?: string | null; label?: string }) {
+  if (!dueAt) return null;
+  const due = new Date(dueAt).getTime();
+  if (Number.isNaN(due) || due >= Date.now()) return null;
+  return (
+    <span className="inline-flex items-center rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-danger">
+      {customLabel}
+    </span>
+  );
+}
+
+export function isOverdue(dueAt: string | null | undefined): boolean {
+  if (!dueAt) return false;
+  const due = new Date(dueAt).getTime();
+  return !Number.isNaN(due) && due < Date.now();
+}
+
 export type Column<T> = {
   key: string;
   header: string;
   cell: (row: T) => ReactNode;
   className?: string;
+  /** Hide this column below the given breakpoint (Tailwind class prefix). */
+  hideBelow?: "sm" | "md" | "lg";
 };
 
 export function DataTable<T>({
@@ -102,13 +161,28 @@ export function DataTable<T>({
   rowKey?: (row: T, index: number) => string | number;
 }) {
   if (rows.length === 0) return <EmptyState title={emptyTitle} description={emptyDescription} />;
+
+  const hasResponsiveColumns = columns.some((column) => column.hideBelow);
+  const hideClass = (breakpoint?: "sm" | "md" | "lg") => {
+    if (!breakpoint) return "";
+    if (breakpoint === "sm") return "hidden sm:table-cell";
+    if (breakpoint === "md") return "hidden md:table-cell";
+    return "hidden lg:table-cell";
+  };
+
   return (
-    <div className="overflow-x-auto">
-      <table className="cs-table">
+    <div className="overflow-x-auto -mx-1 sm:mx-0">
+      {hasResponsiveColumns && (
+        <p className="cs-mobile-scroll-hint px-3 pt-3">Some columns are hidden on smaller screens.</p>
+      )}
+      <table className="cs-table min-w-[440px] sm:min-w-0">
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} className={`cs-th ${column.className || ""}`}>
+              <th
+                key={column.key}
+                className={`cs-th ${column.className || ""} ${hideClass(column.hideBelow)}`}
+              >
                 {column.header}
               </th>
             ))}
@@ -116,9 +190,12 @@ export function DataTable<T>({
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={rowKey ? rowKey(row, index) : index} className="hover:bg-slate-50/60">
+            <tr key={rowKey ? rowKey(row, index) : index} className="transition-colors hover:bg-brand-50/50">
               {columns.map((column) => (
-                <td key={column.key} className={`cs-td ${column.className || ""}`}>
+                <td
+                  key={column.key}
+                  className={`cs-td ${column.className || ""} ${hideClass(column.hideBelow)}`}
+                >
                   {column.cell(row)}
                 </td>
               ))}
@@ -142,7 +219,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-7 flex flex-col gap-4 border-b border-line/80 pb-6 motion-safe:animate-page-in sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow && <p className="cs-eyebrow mb-2">{eyebrow}</p>}
         <h1 className="font-display text-2xl font-bold sm:text-[28px]">{title}</h1>
@@ -169,24 +246,27 @@ export function SectionCard({
   className?: string;
 }) {
   return (
-    <section className={`cs-panel ${className}`}>
+    <section
+      className={`cs-panel ${className}`}
+      aria-label={typeof title === "string" ? title : undefined}
+    >
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/80 px-5 py-4 sm:px-6 sm:py-[18px]">
           <div className="min-w-0">
-            {title && <h2 className="font-display font-bold">{title}</h2>}
+            {title && <h2 className="font-display text-[15px] font-bold">{title}</h2>}
             {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className={padded ? "p-5" : ""}>{children}</div>
+      <div className={padded ? "p-5 sm:p-6" : ""}>{children}</div>
     </section>
   );
 }
 
 export function FilterBar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-col gap-3 rounded-lg border border-line bg-white p-3 shadow-panel sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-6 flex flex-col gap-3 rounded-xl border border-line bg-white p-4 shadow-panel sm:flex-row sm:items-end sm:justify-between">
       <div className="flex flex-1 flex-wrap items-end gap-3">{children}</div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -195,9 +275,10 @@ export function FilterBar({ children, actions }: { children: ReactNode; actions?
 
 export function StatCard({ label: cardLabel, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="cs-panel p-4">
+    <div className="cs-panel p-5 sm:p-6">
+      <span aria-hidden className="mb-4 block h-1 w-10 rounded-full bg-brand-500/70" />
       <p className="text-xs font-medium text-muted">{cardLabel}</p>
-      <p className="mt-2 font-display text-2xl font-bold">{value}</p>
+      <p className="mt-2 font-display text-[26px] font-bold tracking-tight tabular-nums">{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   );
@@ -248,33 +329,85 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
+  onCloseRef.current = onClose;
+  busyRef.current = busy;
+
   useEffect(() => {
     if (open) setTyped("");
   }, [open, requireText]);
+
   useEffect(() => {
     if (!open) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const getFocusable = () => Array.from(
+      dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ) ?? [],
+    ).filter((element) => (
+      element.getClientRects().length > 0
+      && window.getComputedStyle(element).visibility !== "hidden"
+      && element.getAttribute("aria-hidden") !== "true"
+    ));
+    getFocusable()[0]?.focus();
+
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        if (!busyRef.current) onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const focusIsOutsideDialog = !dialogRef.current?.contains(document.activeElement);
+      if (event.shiftKey && (document.activeElement === first || focusIsOutsideDialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || focusIsOutsideDialog)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, onClose]);
+    document.addEventListener("keydown", handler);
+    return () => {
+      document.removeEventListener("keydown", handler);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
   const ready = requireText ? typed === requireText : true;
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4" role="presentation" onMouseDown={onClose}>
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
-        className="cs-panel w-full max-w-lg p-5"
+        className="cs-panel w-full max-w-lg p-5 shadow-pop"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="font-display text-lg font-bold">{title}</h2>
-          <button type="button" aria-label="Close dialog" onClick={onClose} className="text-muted hover:text-ink">
+          <button type="button" aria-label="Close dialog" onClick={onClose} disabled={busy} className="text-muted hover:text-ink disabled:opacity-50">
             <X size={18} />
           </button>
         </div>

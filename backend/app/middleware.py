@@ -25,7 +25,9 @@ from starlette.responses import JSONResponse, Response
 # (path regex, method set, max requests, window seconds)
 _RULES: list[tuple[re.Pattern[str], set[str], int, int]] = [
     (re.compile(r"^/api/v1/auth/(login|register)$"), {"POST"}, 12, 60),
+    (re.compile(r"^/api/v1/public/contact$"), {"POST"}, 5, 300),
     (re.compile(r"^/api/v1/auth/(verify|reset|resend)"), {"POST"}, 8, 300),
+    (re.compile(r"^/api/v1/auth/request-(password-reset|email-verification)$"), {"POST"}, 5, 300),
     (re.compile(r"^/api/v1/(client|admin)/.*/import"), {"POST"}, 20, 60),
     (re.compile(r"^/api/v1/client/sms/.*"), {"POST"}, 30, 60),
     (re.compile(r"^/api/v1/admin/sms-campaigns/\d+/execute$"), {"POST"}, 5, 60),

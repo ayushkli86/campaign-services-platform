@@ -1,0 +1,24 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Keep certificate validation reachable while denying other dotfiles.
+  RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L,NC]
+
+  # The API is served by the separate Passenger application at /api.
+  RewriteCond %{REQUEST_URI} !^/api(?:/|$) [NC]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+</IfModule>
+
+<FilesMatch "(^\.env|^\.git|\.sql$|\.dump$|\.sqlite3?$|\.db$|\.log$|\.bak$)">
+  Require all denied
+</FilesMatch>

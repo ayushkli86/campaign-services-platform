@@ -31,7 +31,7 @@ export default function AdminDeliverables() {
   return (
     <>
       <PageHeader eyebrow="Operations center" title="Deliverables" description="Drafts and deliverables across projects. Approval makes a file visible to the client." />
-      <div className="mb-4 flex items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
         <label className="text-sm text-muted" htmlFor="kind-filter">File kind</label>
         <select id="kind-filter" className="cs-input max-w-48" value={kind} onChange={(event) => setKind(event.target.value as "" | "draft" | "deliverable")}>
           <option value="">All files</option>
@@ -51,7 +51,7 @@ export default function AdminDeliverables() {
                 columns={[
                   { key: "preview", header: "Preview", cell: (row) => <AttachmentPreview attachment={row} /> },
                   { key: "name", header: "File", cell: (row) => <span className="font-medium">{row.original_name}</span> },
-                  { key: "request", header: "Request", cell: (row) => `#${row.request_id}` },
+                  { key: "request", header: "Request", hideBelow: "md", cell: (row) => `#${row.request_id}` },
                   { key: "kind", header: "Kind", cell: (row) => label(row.kind) },
                   { key: "version", header: "Version", cell: (row) => `v${row.version}` },
                   { key: "size", header: "Size", cell: (row) => bytes(row.size) },

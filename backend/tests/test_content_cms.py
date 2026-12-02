@@ -1,4 +1,5 @@
-from conftest import auth, login, make_user, register
+from conftest import TestSession, auth, login, make_user, register
+from app.models import SystemSetting
 
 
 def test_public_content_is_database_driven_and_admin_only_cms(client):
@@ -82,3 +83,65 @@ def test_sms_credits_report_disabled_without_configured_token(client):
         "status": "disabled",
         "message": "AakashSMS token is not configured; live sending and credit checks are disabled",
     }
+
+
+def test_admin_settings_never_expose_integration_tokens(client):
+    admin_email, admin_password = make_user("admin")[1:]
+    token = login(client, admin_email, admin_password)
+
+    configured = client.patch(
+        "/api/v1/admin/sms-gateway",
+        headers=auth(token),
+        json={"token": "do-not-return-this-secret"},
+    )
+    assert configured.status_code == 200, configured.text
+    assert configured.json()["token_configured"] is True
+
+    settings = client.get("/api/v1/admin/settings", headers=auth(token))
+    assert settings.status_code == 200
+    assert "sms_gateway_token" not in settings.json()
+    assert "do-not-return-this-secret" not in settings.text
+
+    update = client.patch(
+        "/api/v1/admin/settings",
+        headers=auth(token),
+        json=[{"key": "sms_gateway_token", "value": "another-secret"}],
+    )
+    assert update.status_code == 400
+    assert "dedicated integration settings" in update.json()["detail"]
+
+    with TestSession() as db:
+        db.query(SystemSetting).filter_by(key="sms_gateway_token").delete()
+        db.commit()
+
+
+def test_email_integration_status_exposes_configuration_only(client, monkeypatch):
+    from app.config import settings
+    from conftest import auth, login, make_user
+
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.private.example")
+    monkeypatch.setattr(settings, "smtp_from", "private-sender@example.com")
+    monkeypatch.setattr(settings, "smtp_username", "private-user")
+    monkeypatch.setattr(settings, "smtp_password", "private-password")
+    monkeypatch.setattr(settings, "public_app_url", "https://portal.example.com")
+    monkeypatch.setattr(settings, "smtp_starttls", True)
+    monkeypatch.setattr(settings, "smtp_ssl", False)
+
+    response = client.get("/api/v1/admin/email/status", headers=auth(admin_token))
+    assert response.status_code == 200
+    assert response.json() == {
+        "configured": True,
+        "transport": "SMTP",
+        "secure_transport": True,
+        "sender_configured": True,
+        "public_url_configured": True,
+    }
+    assert "private-password" not in response.text
+    assert "private-user" not in response.text
+    assert "private-sender@example.com" not in response.text
+
+    _, manager_email, manager_password = make_user("manager")
+    manager_token = login(client, manager_email, manager_password)
+    assert client.get("/api/v1/admin/email/status", headers=auth(manager_token)).status_code == 403

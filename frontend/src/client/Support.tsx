@@ -20,7 +20,7 @@ type Values = z.infer<typeof schema>;
 export default function ClientSupport() {
   const toast = useToast();
   const { user } = useAuth();
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { name: user?.name || "", email: user?.email || "", subject: "", message: "" },
   });
@@ -44,7 +44,7 @@ export default function ClientSupport() {
       />
       <div className="grid gap-5 lg:grid-cols-[1.5fr_0.9fr]">
         <SectionCard title="Send a support message" description="We reply to the email address below">
-          <form className="space-y-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+          <form className="space-y-5" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Name" error={form.formState.errors.name?.message}>
                 <input className="cs-input" autoComplete="name" {...form.register("name")} />

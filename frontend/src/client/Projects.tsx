@@ -101,7 +101,7 @@ export default function ClientProjects() {
                 description={`${rows.length} of ${data.length} shown`}
                 padded={false}
               >
-                <DataTable
+                    <DataTable
                   rows={rows}
                   rowKey={(row) => row.id}
                   emptyTitle={needle ? "No matching requests" : "No projects yet"}
@@ -109,9 +109,9 @@ export default function ClientProjects() {
                   columns={[
                     { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600 hover:text-brand-700" to={`/client/projects/${row.id}`}>{row.public_id}</Link> },
                     { key: "title", header: "Title", cell: (row) => <Link className="font-medium hover:text-brand-700" to={`/client/projects/${row.id}`}>{row.title}</Link> },
-                    { key: "service", header: "Service", cell: (row) => <span className="text-muted">{label(row.service_type)}</span> },
+                    { key: "service", header: "Service", hideBelow: "sm", cell: (row) => <span className="text-muted">{label(row.service_type)}</span> },
                     { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
-                    { key: "created", header: "Created", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.created_at)}</span> },
+                    { key: "created", header: "Created", hideBelow: "md", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.created_at)}</span> },
                   ]}
                 />
               </SectionCard>
@@ -131,6 +131,7 @@ export function ClientProjectDetail() {
   const id = Number(idParam);
   const toast = useToast();
   const [uploads, setUploads] = useState<File[]>([]);
+  const [uploadInputKey, setUploadInputKey] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const project = useApiQuery<Project>(["client", "projects", id], `/client/projects/${id}`, undefined, Number.isFinite(id), true);
   const files = useApiQuery<Attachment[]>(["client", "files", id], "/client/files", { request_id: id }, Number.isFinite(id), true);
@@ -143,8 +144,8 @@ export function ClientProjectDetail() {
   );
   const quotations = useApiQuery<Quotation[]>(["client", "quotations"], "/client/quotations", undefined, true, true);
 
-  const messageForm = useForm<z.infer<typeof messageSchema>>({ resolver: zodResolver(messageSchema), defaultValues: { body: "" } });
-  const revisionForm = useForm<z.infer<typeof revisionSchema>>({ resolver: zodResolver(revisionSchema), defaultValues: { body: "" } });
+  const messageForm = useForm<z.input<typeof messageSchema>, unknown, z.output<typeof messageSchema>>({ resolver: zodResolver(messageSchema), defaultValues: { body: "" } });
+  const revisionForm = useForm<z.input<typeof revisionSchema>, unknown, z.output<typeof revisionSchema>>({ resolver: zodResolver(revisionSchema), defaultValues: { body: "" } });
 
   const sendMessage = useApiMutation<Message, z.infer<typeof messageSchema>>(
     (values) => api.post("/client/messages", { request_id: id, body: values.body }),
@@ -173,6 +174,7 @@ export function ClientProjectDetail() {
       onSuccess: (result) => {
         toast.push(`${result.length} source file(s) uploaded.`);
         setUploads([]);
+        setUploadInputKey((key) => key + 1);
         setUploadError(null);
       },
       onError: (error) => toast.push(errorMessage(error), "error"),
@@ -240,7 +242,7 @@ export function ClientProjectDetail() {
                 )}
 
                 {data.request_data && Object.keys(data.request_data).length > 0 && (
-                  <details className="mt-4 rounded border border-line">
+                  <details className="mt-4 rounded-xl border border-line bg-white">
                     <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-brand-600">
                       Submitted form details
                     </summary>
@@ -274,6 +276,7 @@ export function ClientProjectDetail() {
                     <div className="min-w-0 flex-1 sm:max-w-sm">
                       <Field label="Upload source files">
                         <input
+                          key={uploadInputKey}
                           className="cs-input"
                           type="file"
                           multiple
@@ -453,7 +456,7 @@ export function ClientProjectDetail() {
                     {(rows) => (
                       <ul className="grid gap-2">
                         {rows.map((row) => (
-                          <li key={row.id} className="rounded border border-line p-3 text-xs">
+                          <li key={row.id} className="rounded-xl border border-line bg-white p-4 text-xs">
                             <p className="whitespace-pre-wrap text-sm">{row.body}</p>
                             <p className="mt-1.5 inline-flex items-center gap-1 text-muted">
                               {row.resolved ? <CheckCircle2 size={12} className="text-brand-600" /> : null}
@@ -467,7 +470,7 @@ export function ClientProjectDetail() {
                 </div>
               </SectionCard>
 
-              <div className="rounded-lg border border-line bg-slate-50/70 p-4 text-xs leading-relaxed text-muted">
+              <div className="rounded-xl border border-line bg-brand-50/30 p-5 text-xs leading-relaxed text-muted">
                 Statuses update automatically. If you are unsure what a status means, open
                 {" "}<Link className="font-semibold text-brand-600 hover:text-brand-700" to="/client/support">Support</Link>{" "}
                 and include this project reference.

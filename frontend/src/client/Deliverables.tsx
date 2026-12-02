@@ -45,7 +45,7 @@ export default function ClientDeliverables() {
       <QueryPanel
         query={deliverables}
         empty={
-          <div className="cs-panel">
+          <div className="cs-panel overflow-hidden">
             <EmptyState
               title="No deliverables yet"
               description="Approved files will appear here when they are ready."

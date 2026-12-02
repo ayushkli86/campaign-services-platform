@@ -26,7 +26,7 @@ export default function AdminPortfolio() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const items = useApiQuery<PortfolioItem[]>(["admin", "portfolio"], "/admin/portfolio");
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { slug: "", title: "", service_type: "custom", summary: "", body: "", cover_path: "", is_published: false },
   });
@@ -48,7 +48,7 @@ export default function AdminPortfolio() {
         actions={<button className="cs-btn-primary" type="button" onClick={() => { setEditing(null); form.reset(); setShowForm((v) => !v); }}>{showForm ? "Close form" : "Add item"}</button>}
       />
       {showForm && (
-        <form className="cs-panel mb-5 grid gap-4 p-6 sm:grid-cols-2" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+        <form className="cs-panel mb-5 grid gap-5 p-5 sm:grid-cols-2 sm:p-6" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
           <Field label="Title" error={form.formState.errors.title?.message}><input className="cs-input" {...form.register("title")} /></Field>
           <Field label="Slug" error={form.formState.errors.slug?.message}><input className="cs-input" {...form.register("slug")} /></Field>
           <Field label="Service type" error={form.formState.errors.service_type?.message}>

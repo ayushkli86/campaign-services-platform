@@ -16,7 +16,7 @@ type ContactValues = z.infer<typeof contactSchema>;
 
 export default function Contact() {
   const toast = useToast();
-  const form = useForm<ContactValues>({
+  const form = useForm<z.input<typeof contactSchema>, unknown, z.output<typeof contactSchema>>({
     resolver: zodResolver(contactSchema),
     defaultValues: { name: "", email: "", subject: "", message: "" },
   });
@@ -34,7 +34,7 @@ export default function Contact() {
   return (
     <div className="cs-container py-14">
       <PageHeader eyebrow="Contact" title="Send a message" description="Your message is recorded by the platform and becomes visible to administrators." />
-      <form className="cs-panel max-w-2xl space-y-5 p-6" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+      <form className="cs-panel max-w-2xl space-y-5 p-5 sm:p-7" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" error={form.formState.errors.name?.message}>
             <input className="cs-input" {...form.register("name")} autoComplete="name" />

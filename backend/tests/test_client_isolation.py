@@ -50,8 +50,8 @@ def test_internal_notes_never_reach_clients(client):
 
     admin = make_user("admin")[1:]
     admin_token = login(client, admin[0], admin[1])
-    note = client.post(f"/api/v1/admin/requests/{request_id}/notes?body=INTERNAL-ONLY-MARKER",
-                       headers=auth(admin_token))
+    note = client.post(f"/api/v1/admin/requests/{request_id}/notes",
+                       headers=auth(admin_token), json={"body": "INTERNAL-ONLY-MARKER"})
     assert note.status_code == 200, note.text
 
     client_view = client.get(f"/api/v1/client/projects/{request_id}", headers=auth(token)).json()
@@ -88,3 +88,55 @@ def test_private_files_are_not_accessible_to_other_clients(client):
     downloaded = client.get(link, headers=auth(a_token))
     assert downloaded.status_code == 200
     assert downloaded.content == b"not-a-real-png-but-bytes"
+
+
+def test_internal_project_messages_are_excluded_from_client_history(client):
+    email, password = register(client, "internal-message-history")
+    client_token = login(client, email, password)
+    request_id = _new_request(client, client_token)
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+
+    private = client.post(
+        "/api/v1/admin/messages",
+        headers=auth(admin_token),
+        json={"request_id": request_id, "body": "PRIVATE-STAFF-ONLY-DETAIL", "is_internal": True},
+    )
+    assert private.status_code == 201, private.text
+    shared = client.post(
+        "/api/v1/admin/messages",
+        headers=auth(admin_token),
+        json={"request_id": request_id, "body": "Visible project update", "is_internal": False},
+    )
+    assert shared.status_code == 201, shared.text
+
+    client_history = client.get(
+        f"/api/v1/client/messages?request_id={request_id}", headers=auth(client_token)
+    )
+    assert client_history.status_code == 200
+    assert all(message["body"] != "PRIVATE-STAFF-ONLY-DETAIL" for message in client_history.json())
+    assert any(message["body"] == "Visible project update" for message in client_history.json())
+
+
+def test_internal_note_requires_validated_json_body(client):
+    email, password = register(client, "notecontract")
+    token = login(client, email, password)
+    request_id = _new_request(client, token)
+    admin_email, admin_password = make_user("admin")[1:]
+    admin_token = login(client, admin_email, admin_password)
+    url = f"/api/v1/admin/requests/{request_id}/notes"
+
+    query_only = client.post(url, headers=auth(admin_token), params={"body": "query note"})
+    assert query_only.status_code == 422
+
+    blank = client.post(url, headers=auth(admin_token), json={"body": "   "})
+    assert blank.status_code == 422
+
+    extra = client.post(url, headers=auth(admin_token), json={
+        "body": "valid note", "is_admin": True,
+    })
+    assert extra.status_code == 422
+
+    valid = client.post(url, headers=auth(admin_token), json={"body": "  Valid private note  "})
+    assert valid.status_code == 200
+    assert valid.json()["internal_notes"] == "Valid private note"

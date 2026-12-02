@@ -145,7 +145,7 @@ function StandardRequest({ services, initialService }: { services: ServiceItem[]
   const [created, setCreated] = useState<CreatedRequest | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const form = useForm<StandardValues>({
+  const form = useForm<z.input<typeof standardSchema>, unknown, z.output<typeof standardSchema>>({
     resolver: zodResolver(standardSchema),
     defaultValues: { service_type: initialService, title: "", description: "", requested_deadline: "" },
   });
@@ -275,7 +275,7 @@ function SmsRequest() {
     estimate: SmsEstimate;
     requested_send_at: string | null;
   } | null>(null);
-  const form = useForm<SmsValues>({
+  const form = useForm<z.input<typeof smsSchema>, unknown, z.output<typeof smsSchema>>({
     resolver: zodResolver(smsSchema),
     defaultValues: {
       title: "", description: "", message_text: "", recipients_text: "",

@@ -1,126 +1,143 @@
-# Shared cPanel deployment (no Docker)
+# cPanel production deployment
 
-This deployment serves the React SPA at `https://yourdomain.com/` and the FastAPI
-API at `https://yourdomain.com/api/v1` on the **same domain and same cPanel Python
-application**. It does not need Docker, Redis, PostgreSQL or a reverse proxy you
-manage yourself.
+This guide targets the existing FastAPI + React/Vite application with **PostgreSQL as the production database**. The API and SPA can share one domain:
 
-## 1. What to upload
+- Frontend: `https://yourdomain.com/`
+- API: `https://yourdomain.com/api/v1`
+- Python application: cPanel Setup Python App / Passenger
+- Database: PostgreSQL supplied by the hosting provider or a reachable managed PostgreSQL service
+- Uploads: private directory outside `public_html`
+
+Do not use SQLite for the production deployment described here. If the cPanel provider does not offer PostgreSQL or outbound access to a managed PostgreSQL service, resolve that hosting limitation before deploying; do not silently switch databases.
+
+## 1. Hosting prerequisites
+
+Confirm these with the hosting provider before release:
+
+- Python 3.11 or 3.12 and cPanel Setup Python App / Passenger.
+- PostgreSQL database and credentials, including host, port, database name, username, and SSL requirements.
+- Outbound database connectivity if PostgreSQL is managed outside cPanel.
+- A private application directory and a private upload directory outside `public_html`.
+- Sufficient disk space for application files, uploads, and database backups.
+
+The project uses PostgreSQL in production. The `.env.example` and Docker configuration show the expected SQLAlchemy URL shape; replace the example credentials with provider-issued values. Never copy example credentials into production.
+
+## 2. Application layout
+
+Example layout:
 
 ```
-/home/USER/campaign_backend/     <- contents of backend/ (app/, passenger_wsgi.py,
-                                    requirements.txt, seed_admin module via app/)
-/home/USER/campaign_backend/uploads/   <- private upload directory (create it)
-/home/USER/public_html/          <- contents of frontend/dist/
-/home/USER/public_html/.htaccess <- copy from deploy/cpanel/public_html/.htaccess
+/home/USER/campaign_backend/       <- backend app/, migrations/, passenger_wsgi.py
+/home/USER/campaign_backend/uploads/ <- private uploads; never public
+/home/USER/public_html/            <- contents of frontend/dist/
+/home/USER/csp-source/             <- reviewed Git checkout and release scripts
 ```
 
-Do **not** upload `backend/.env`, `.git`, `node_modules`, `__pycache__` or any
-local SQLite database. Keep upload storage **outside** `public_html`.
+Do not upload `.env`, `.git`, `node_modules`, `__pycache__`, local databases, or development/test data into `public_html`.
 
-## 2. Create the Python application in cPanel
+## 3. Create the cPanel Python application
 
-In **Setup Python App** (or **Setup Node.js/Python App**):
+In **Setup Python App**:
 
 | Setting | Value |
 | --- | --- |
 | Python version | 3.11 or 3.12 |
 | Application root | `/home/USER/campaign_backend` |
 | Application URL | `yourdomain.com/api` |
-| Application startup file | `passenger_wsgi.py` |
-| Application entry point / callable | `application` |
+| Startup file | `passenger_wsgi.py` |
+| Entry point | `application` |
 
-`passenger_wsgi.py` adapts the ASGI FastAPI app to the WSGI interface Passenger
-expects. When cPanel mounts the app at `/api`, it sets `SCRIPT_NAME=/api`; the
-adapter restores the full path so the existing `/api/v1/...` routes match. Keep
-`APP_ROOT_PATH=/api` in the environment (see below).
+The Passenger adapter bridges the ASGI FastAPI app to the WSGI interface. When mounted at `/api`, the app must restore that mount prefix consistently. Keep the configured `APP_ROOT_PATH` aligned with the adapter and cPanel mount path.
 
-Install dependencies in the virtualenv cPanel created for the app (the exact path
-is shown in the cPanel UI):
+Install backend requirements into the virtual environment created by cPanel:
 
 ```bash
 source /home/USER/virtualenv/campaign_backend/3.12/bin/activate
 pip install -r /home/USER/campaign_backend/requirements.txt
 ```
 
-## 3. Environment variables
+Use the exact virtualenv path shown by cPanel. When `requirements.txt` changes, install the reviewed requirements into this virtualenv before running the release script; the script copies the requirements file and checks that the new application imports, but it does not run an unreviewed package installation during release.
 
-Set these in the cPanel Python app's **Environment Variables** section. Do not
-commit them to a file in `public_html`.
+## 4. Production environment
 
-| Variable | Example | Notes |
-| --- | --- | --- |
-| `SECRET_KEY` | `<long random string>` | Generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Changing it invalidates all JWTs. |
-| `DATABASE_URL` | `sqlite:////home/USER/campaign_backend/campaign.db` | Absolute path. Four slashes after `sqlite:` are required. |
-| `APP_ROOT_PATH` | `/api` | Tells the WSGI bridge which mount prefix to restore. |
-| `ADMIN_EMAIL` | `admin@yourdomain.com` | Used only by the bootstrap command. |
-| `ADMIN_PASSWORD` | `<strong unique password>` | Change it immediately after first login. |
-| `CORS_ORIGINS` | `https://yourdomain.com` | Same-domain SPA normally needs no CORS, but keep it explicit. |
-| `UPLOAD_DIR` | `/home/USER/campaign_backend/uploads` | Private, outside `public_html`. |
-| `ACCESS_TOKEN_MINUTES` | `60` | JWT lifetime. |
-| `DEV_AUTH_TOKENS` | `0` | Keep disabled in production; email/SMS delivery is not configured. |
-| `AUTO_CREATE_TABLES` | `0` | Production must apply Alembic migrations instead of runtime `create_all()`. |
-| `RATE_LIMIT_ENABLED` | `1` | Bounds login, import and SMS-execution requests per IP. |
-| `TRUST_PROXY_HEADERS` | `0` | Set to `1` only behind a proxy you control that sets `X-Forwarded-For`. |
-| `AAKASH_SMS_AUTH_TOKEN` | *(empty)* | Leave empty until the provider format and account permissions are verified. |
+Set environment variables in cPanel's Python application configuration. The release shell must also receive the same production environment when running Alembic; cPanel's web-process environment is not necessarily inherited by a separate terminal session. In particular, export `APP_ROOT_PATH=/api` in both the cPanel Python App environment and the release shell.
 
-No provider token is needed for the internal workflow, and none is ever sent to
-the browser.
+| Variable | Requirement |
+| --- | --- |
+| `APP_ENV` | `production` |
+| `APP_ROOT_PATH` | `/api` (must match the cPanel Application URL mount) |
+| `SECRET_KEY` | Unique random value, at least 32 characters |
+| `DATABASE_URL` | Provider-issued PostgreSQL SQLAlchemy URL, e.g. `postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME` |
+| `AUTO_CREATE_TABLES` | `0` |
+| `DEV_AUTH_TOKENS` | `0` |
+| `RATE_LIMIT_ENABLED` | `1` |
+| `CORS_ORIGINS` | Exact production origin, e.g. `https://yourdomain.com` |
+| `UPLOAD_DIR` | Absolute private path outside public web directories |
+| `ADMIN_EMAIL` | Unique administrator email |
+| `ADMIN_PASSWORD` | Unique strong password, at least 16 characters |
+| `ACCESS_TOKEN_MINUTES` | Choose an appropriate session lifetime |
+| `TRUST_PROXY_HEADERS` | `0` unless the hosting provider's trusted proxy behavior is confirmed |
+| `AAKASH_SMS_AUTH_TOKEN` | Empty until the provider account and sending permissions are deliberately configured |
+| `PUBLIC_APP_URL` | Exact public HTTPS frontend origin, e.g. `https://portal.example.com` (required when SMTP is enabled) |
+| `SMTP_HOST` | Provider-issued SMTP host; leave empty until a sender account is approved |
+| `SMTP_PORT` | `587` for STARTTLS, or `465` for implicit TLS |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Optional provider credentials; set both or neither, only in cPanel environment variables |
+| `SMTP_FROM` | Verified sender identity supplied by the email provider |
+| `SMTP_STARTTLS` | `1` for port 587; set `0` when using implicit TLS |
+| `SMTP_SSL` | `0` for STARTTLS; set `1` when using implicit TLS on port 465 |
+| `SMTP_TIMEOUT` | `8` seconds by default; allowed range 2–30 seconds |
 
-Apply the database migrations once, from the application root with the same
-environment loaded:
+Generate a secret locally with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Do not paste secrets into Git, tickets, chat logs, frontend variables, or files under `public_html`. Do not expose the full `DATABASE_URL` in logs or diagnostic output. SMTP credentials must remain server-side cPanel environment variables and must never be entered through the general settings UI. If SMTP is not configured, production password-reset requests do not create undisclosed tokens and email verification requests fail with a clear delivery-unavailable response. Password-reset responses remain generic to prevent account enumeration.
+
+## 5. PostgreSQL backup and migration policy
+
+Before every production migration:
+
+1. Confirm the exact production database and current Alembic revision.
+2. Create a PostgreSQL backup with the hosting provider's backup facility or `pg_dump`.
+3. Store it outside `public_html` with restrictive permissions.
+4. Verify that the backup is readable and restorable. A successful command exit alone is not a restore test.
+5. For a first release or high-risk migration, test restoration into a separate staging database.
+6. Record the backup location and the rollback owner before proceeding.
+
+Example custom-format backup (run with provider-approved credentials; avoid putting passwords in shell history):
+
+```bash
+pg_dump --format=custom --no-owner --no-acl "$DATABASE_URL" > /secure/path/campaign-YYYYMMDD-HHMM.dump
+pg_restore --list /secure/path/campaign-YYYYMMDD-HHMM.dump
+```
+
+Apply migrations only after reviewing them and verifying the backup:
 
 ```bash
 cd /home/USER/campaign_backend
-alembic upgrade head
+python -m alembic current
+python -m alembic heads
+python -m alembic upgrade head
+python -m alembic current
 ```
 
-Then bootstrap the administrator once, with the same environment loaded:
+Never use runtime `create_all()` for production schema changes. Do not assume that restoring application source rolls back a database migration. Database rollback must follow the reviewed PostgreSQL restore/recovery plan.
 
-```bash
-cd /home/USER/campaign_backend
-python -m app.seed_admin
-```
+## 6. Build and publish the frontend
 
-Then use **Restart** in the cPanel Python app UI. Verify:
-
-```bash
-curl -s https://yourdomain.com/api/health
-curl -s https://yourdomain.com/api/v1/public/services
-curl -i -X POST https://yourdomain.com/api/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@yourdomain.com","password":"<your password>"}'
-```
-
-## 4. Build and publish the frontend
-
-On a machine with Node 20+:
+Build on a trusted development/release machine with Node.js:
 
 ```bash
 cd frontend
-npm install
-npm run build          # uses frontend/.env.production -> VITE_API_URL=/api/v1
+npm ci
+npm run build
 ```
 
-To move the operations panel entry point off the obvious `/admin` URL, set a
-private path at build time (it is compiled into the bundle, so this is
-discoverability, **not** a security boundary):
+The production build should use `VITE_API_URL=/api/v1` (as configured in `frontend/.env.production`). Upload the **contents** of `frontend/dist/` into `public_html`, not the `dist` directory itself.
 
-```bash
-VITE_ADMIN_PATH=/_console/your-private-path npm run build
-```
-
-The same pages remain available at `/admin`; both bases require an authenticated
-admin/manager/staff session, and every API call is authorised server-side.
-Internal admin links are rewritten to whichever base is active, so navigating
-inside the hidden panel does not switch back to `/admin`. The SPA fallback rule
-below covers hidden deep links too.
-
-Upload the **contents** of `frontend/dist/` (not the `dist` directory itself)
-into `public_html`. Then copy `deploy/cpanel/public_html/.htaccess` into
-`public_html` and **preserve any Passenger directives cPanel inserted** — merge
-the SPA fallback rule below into the existing file rather than replacing those
-lines:
+Merge the SPA fallback rules into the existing `.htaccess`; preserve any Passenger directives already installed by cPanel:
 
 ```apache
 RewriteEngine On
@@ -130,130 +147,76 @@ RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ /index.html [L]
 ```
 
-`/api/...` is excluded so API requests reach the Python app, while client-side
-routes such as `/client/projects/12`, `/admin/reports` and the obscured admin
-entry (for example `/_console/your-private-path/reports`) all fall back to
-`index.html`. Without this rule a direct visit to an admin deep link returns a
-404 from Apache before React Router ever loads.
+The API path must not be rewritten to the SPA. Test direct navigation to representative client and admin deep links after publishing.
 
-## 5. Operations and safety notes
+A custom admin URL is only a discoverability measure. It is not an authorization boundary; all permissions must remain enforced by the API.
 
-- Back up `campaign.db` and the private `uploads/` directory on a schedule. Copy
-  the DB only while the app is stopped or use SQLite's backup API.
-- Set file permissions so only the cPanel user can read the DB and uploads
-  (`chmod 600 campaign.db`, `chmod 700 uploads`).
-- Never put `SECRET_KEY`, `AAKASH_SMS_AUTH_TOKEN` or admin passwords in
-  `public_html` or frontend source.
-- Client submissions never send SMS. Approval never sends SMS. Sending requires
-  a separate explicit admin action; ambiguous outcomes stay `unknown` until
-  reconciled from provider data.
-- In-app notifications work. Email, SMS and push delivery are not configured.
-- SQLite is appropriate for a small single-host deployment. For multiple
-  workers, high concurrency or large media libraries, move to the Docker Compose
-  setup with PostgreSQL/Redis and private object storage.
+## 7. Guarded release script
 
-## 6. Verified locally
+`scripts/deploy-cpanel.sh` is intentionally guarded. It does not pull code automatically. It requires:
 
-The cPanel entry point was exercised with a simulated Passenger request:
+- A reviewed, clean Git checkout on `main`.
+- A built `frontend/dist/`.
+- Existing cPanel app root contains `passenger_wsgi.py`, `alembic.ini` and `requirements.txt`.
+- `APP_ROOT_PATH=/api` is exported to the release shell.
+- The correct cPanel paths and Python executable.
+- The production environment exported into the release shell.
+- `ALLOW_PRODUCTION_DEPLOY=YES`.
+- `DATABASE_BACKUP_VERIFIED=YES` and a recent, non-empty, structurally readable PostgreSQL backup file.
 
-```
-GET  /api/health                       (SCRIPT_NAME=/api) -> 200
-GET  /api/v1/public/services           (SCRIPT_NAME=/api) -> 200
-GET  /api/v1/public/services           (SCRIPT_NAME="")   -> 200
-POST /api/v1/auth/login                (SCRIPT_NAME=/api) -> 401 for bad credentials
-```
-
-See `DEVELOPMENT_PROGRESS.md` for the full test record and remaining gaps.
-
-## 7. Live dashboard updates (polling event feed)
-
-The portal updates request lists, counters and statuses without a manual
-refresh. This is implemented as a server-side event feed rather than
-WebSockets because the cPanel Python app runs under Passenger/WSGI, which
-cannot hold a WebSocket connection.
-
-Backend:
-
-- Every committed request mutation writes `realtime_events` rows in the same
-  transaction (see `backend/app/events.py`). Each event has an id, a request
-  version and an allowlisted payload — no file paths, notes, tokens or
-  recipient lists.
-- `GET /api/v1/events/cursor` returns the current head so a newly opened tab
-  does not replay history.
-- `GET /api/v1/events?after=<id>&limit=<n>` returns only authorized events:
-  clients see rows for their own requests, admins/managers see all rows, and
-  staff see only work assigned to them.
-- A new Alembic revision adds the table and the `service_requests.version`
-  column. No existing records are changed or deleted.
-
-Frontend:
-
-- `frontend/src/lib/realtime.ts` runs one authenticated poller for the whole
-  app (mounted once in `App.tsx`). On each event it invalidates the React Query
-  caches and shows a toast, without reloading the page.
-- Polling uses exponential backoff up to 30 seconds, pauses while the tab is
-  hidden, and re-reads authoritative data when the tab becomes visible again.
-- A 401 from the feed clears the local token and ends the authenticated
-  session; route guards redirect to login.
-- Admin overview, queue and project views also keep a 15-second safety poll so
-  a missed event recovers on its own.
-
-Configuration:
-
-- Optional frontend build variable `VITE_REALTIME_POLL_MS` (default `3000`).
-  Set it before `npm run build` to change the poll interval.
-
-Production deployment (after pushing to `main`):
+Review the script and its target paths before execution. Example after setting the environment and verifying the backup:
 
 ```bash
-# One time: locate your checkout and pull the deploy script into it.
-find /home/communi -maxdepth 4 -type d -name .git -print
-cd PATH_PRINTED_ABOVE
-git pull --ff-only origin main
-
-cp scripts/deploy-cpanel.sh /home/communi/deploy-cpanel.sh
-chmod +x /home/communi/deploy-cpanel.sh
-
-# Every release:
-/home/communi/deploy-cpanel.sh
+export ALLOW_PRODUCTION_DEPLOY=YES
+export DATABASE_BACKUP_VERIFIED=YES
+export DATABASE_BACKUP_FILE=/secure/path/campaign-YYYYMMDD-HHMM.dump
+export APP_DIR="$HOME/campaign_backend"
+export WEB_DIR="$HOME/public_html"
+export PYTHON_BIN="$HOME/virtualenv/campaign_backend/3.12/bin/python"
+./scripts/deploy-cpanel.sh
 ```
 
-The script finds the checkout automatically, so its folder name does not
-matter. If `find` prints nothing, clone the public repo first:
+The script applies Alembic migrations and publishes the frontend. It does not restart the cPanel Python application. Restart manually from **Setup Python App** only after reviewing the release output. Keep the source and frontend backups until health checks and role-based workflows pass.
+
+If deployment fails, inspect the database's Alembic revision before restarting. The script can restore backend source files, but it cannot automatically reverse a PostgreSQL migration.
+
+## 8. Post-release verification
+
+Verify from outside the server. `/api/health` is a liveness check; `/api/ready` also checks PostgreSQL and returns HTTP 503 without exposing connection details when the database is unavailable:
 
 ```bash
-cd /home/communi && git clone https://github.com/ayushkli86/campaign-services-platform.git csp-source
+curl -fsS https://yourdomain.com/api/health
+curl -fsS https://yourdomain.com/api/ready
+curl -fsS https://yourdomain.com/api/v1/public/services
 ```
 
-The script pulls the repo, copies the built frontend, copies only the backend
-`app/` and `migrations/` source, applies `alembic upgrade head`, and leaves the
-live `passenger_wsgi.py`, `.env` and `uploads/` untouched. **Click RESTART in
-cPanel → Setup Python App after running it** so Python picks up the new code.
+Then test manually with separate accounts:
 
-Verification:
+- Admin: dashboard, enquiry inbox, client overview, staff management, billing, audit history.
+- Manager: client handling, project assignment, follow-ups, quotations and approvals.
+- Staff: only assigned requests and follow-ups; no access to another staff member's private work.
+- Client: only their own requests, messages, invoices, payments and deliverables.
 
-```bash
-curl -s 'https://communicationportal.top/api/health'
-curl -s 'https://communicationportal.top/api/v1/events/cursor' \
-  -H "Authorization: Bearer $TOKEN"
-```
+Also test file uploads/downloads, expired sessions, invalid permissions, form validation, mobile layouts, and recovery after a temporary database or network interruption. Do not test real SMS delivery until an authorized operator has configured the provider and explicitly approved a controlled test.
 
-Limitations: updates arrive within roughly one poll interval rather than
-instantly; a very long browser outage is recovered by the visibility refresh
-and the safety polls. Multi-worker Redis fan-out is not used on this host.
+## 9. Operational notes
 
-### In-app task notifications
+- Keep uploads and backups outside `public_html`.
+- Use provider-supported PostgreSQL backup scheduling and periodically test restores.
+- Restrict filesystem permissions to the cPanel account.
+- Keep `SECRET_KEY`, database credentials, and provider tokens out of source control.
+- The current cPanel deployment uses a single Python application process. The rate limiter is process-local; it is not a distributed rate limiter.
+- Do not add Redis, Docker, extra workers, or paid services unless measured production needs justify them.
+- Email, SMS, and push delivery must be explicitly configured. Client submissions and approvals do not automatically send external messages.
+- Monitor application errors, database connection health, disk usage, upload growth, and backup completion.
 
-Every decision an admin or manager makes on a request writes a notification to
-the owning client and a live event to both audiences, in the same transaction:
+## 10. Known release gates
 
-- request status changes (including a dedicated **Work completed** notice when
-  a request moves to `finished`)
-- assignment, quote, plan (priority/deadline), invoice, payment and refund
-- SMS campaign approval, execution, pause, cancellation and reconciliation
-- revision requests, deliverable uploads and new project messages
+The following are not considered complete until verified against the actual hosting provider and production-like PostgreSQL environment:
 
-Clients see the notification in **Client → Notifications** and on their
-dashboard; a toast also appears in the browser for events received while a tab
-is open. Admins see the same live events on queues, projects and the overview.
-The actor does not receive a duplicate toast for their own action.
+- PostgreSQL connectivity, SSL mode, permissions, and migration behavior.
+- Backup restoration into a separate database.
+- cPanel Passenger startup and mount-path behavior.
+- Upload and download permissions on the production filesystem.
+- Role-based browser walkthroughs and full client workflow regression.
+- A tested source rollback and a separately documented database recovery procedure.

@@ -1,6 +1,7 @@
 import pytest
 
-from conftest import auth, login, make_user, register
+from conftest import TestSession, auth, login, make_user, register
+from app.models import Message, SystemSetting
 
 
 class FakeProvider:
@@ -143,3 +144,271 @@ def test_recipient_validation_segments_duplicates_and_encoding(client, campaign)
                        json={"results": [{"recipient": "9841234567",
                                           "status": "delivery_confirmed"}],
                              "status": "delivery_confirmed"}).status_code == 409
+
+
+def _make_campaign_ambiguous(client, campaign):
+    FakeProvider.fail = True
+    assert client.post(f"/api/v1/admin/sms-campaigns/{campaign['id']}/approve",
+                       headers=auth(campaign["admin_token"])).status_code == 200
+    assert client.post(f"/api/v1/admin/sms-campaigns/{campaign['id']}/execute",
+                       headers=auth(campaign["admin_token"])).status_code == 502
+
+
+def test_reconciliation_rejects_invalid_delivery_status(client, campaign):
+    _make_campaign_ambiguous(client, campaign)
+    response = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/reconcile",
+        headers=auth(campaign["admin_token"]),
+        json={"results": [{"recipient": "9841234567", "status": "sent_and_paid"}],
+              "status": "delivery_confirmed"},
+    )
+    assert response.status_code == 422
+
+
+def test_reconciliation_rejects_recipient_outside_campaign(client, campaign):
+    _make_campaign_ambiguous(client, campaign)
+    response = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/reconcile",
+        headers=auth(campaign["admin_token"]),
+        json={"results": [{"recipient": "9861234567", "status": "delivery_confirmed"}],
+              "status": "delivery_confirmed"},
+    )
+    assert response.status_code == 400
+    assert "outside this campaign" in response.json()["detail"]
+
+
+def test_reconciliation_rejects_duplicate_recipient_and_unknown_fields(client, campaign):
+    _make_campaign_ambiguous(client, campaign)
+    duplicate = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/reconcile",
+        headers=auth(campaign["admin_token"]),
+        json={"results": [
+            {"recipient": "9841234567", "status": "delivery_confirmed"},
+            {"recipient": "9841234567", "status": "delivery_failed"},
+        ], "status": "partially_delivered"},
+    )
+    assert duplicate.status_code == 400
+
+    extra = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/reconcile",
+        headers=auth(campaign["admin_token"]),
+        json={"results": [{"recipient": "9841234567", "status": "delivery_confirmed",
+                            "admin": True}], "status": "delivery_confirmed"},
+    )
+    assert extra.status_code == 422
+
+
+def test_reconciliation_campaign_status_must_match_recipient_outcomes(client, campaign):
+    _make_campaign_ambiguous(client, campaign)
+    response = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/reconcile",
+        headers=auth(campaign["admin_token"]),
+        json={"results": [
+            {"recipient": "9841234567", "status": "delivery_confirmed"},
+            {"recipient": "9851234567", "status": "delivery_confirmed"},
+        ], "status": "delivery_failed"},
+    )
+    assert response.status_code == 400
+    assert "must match recipient outcomes" in response.json()["detail"]
+
+
+def test_pause_and_cancel_are_rejected_after_provider_submission(client, campaign):
+    assert client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/approve",
+        headers=auth(campaign["admin_token"]),
+    ).status_code == 200
+    sent = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/execute",
+        headers=auth(campaign["admin_token"]),
+    )
+    assert sent.status_code == 200
+
+    pause = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/pause",
+        headers=auth(campaign["admin_token"]),
+    )
+    cancel = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/cancel",
+        headers=auth(campaign["admin_token"]),
+    )
+    assert pause.status_code == 409
+    assert cancel.status_code == 409
+    assert FakeProvider.calls and len(FakeProvider.calls) == 1
+
+
+def test_ambiguous_campaign_cannot_be_cancelled_as_if_unsent(client, campaign):
+    _make_campaign_ambiguous(client, campaign)
+    response = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/cancel",
+        headers=auth(campaign["admin_token"]),
+    )
+    assert response.status_code == 409
+
+
+def test_approved_unsent_campaign_can_be_paused_then_cancelled(client, campaign):
+    assert client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/approve",
+        headers=auth(campaign["admin_token"]),
+    ).status_code == 200
+    paused = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/pause",
+        headers=auth(campaign["admin_token"]),
+    )
+    assert paused.status_code == 200
+    cancelled = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/cancel",
+        headers=auth(campaign["admin_token"]),
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert FakeProvider.calls == []
+
+
+def test_post_provider_notification_failure_persists_unknown_state(client, campaign, monkeypatch):
+    approved = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/approve",
+        headers=auth(campaign["admin_token"]),
+    )
+    assert approved.status_code == 200
+
+    def fail_notification(*args, **kwargs):
+        raise RuntimeError("notification storage failure")
+
+    monkeypatch.setattr("app.main.notify", fail_notification)
+    response = client.post(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/execute",
+        headers=auth(campaign["admin_token"]),
+    )
+    assert response.status_code == 502
+    assert len(FakeProvider.calls) == 1
+
+    queue = client.get("/api/v1/admin/sms-queue", headers=auth(campaign["admin_token"])).json()
+    assert next(row for row in queue if row["id"] == campaign["id"])["status"] == "unknown"
+    recipients = client.get(
+        f"/api/v1/admin/sms-campaigns/{campaign['id']}/recipients",
+        headers=auth(campaign["admin_token"]),
+    ).json()
+    assert {row["status"] for row in recipients} == {"unknown"}
+
+
+
+def test_sms_gateway_update_is_atomic_and_never_returns_token(client, monkeypatch):
+    import app.api.sms_ext as sms_ext
+
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    with TestSession() as db:
+        db.query(SystemSetting).filter(SystemSetting.key.like("sms_gateway_%")).delete(synchronize_session=False)
+        db.commit()
+    original_record = sms_ext.record
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("simulated audit failure")
+
+    monkeypatch.setattr(sms_ext, "record", fail_audit)
+    with pytest.raises(RuntimeError, match="simulated audit failure"):
+        client.patch(
+            "/api/v1/admin/sms-gateway",
+            headers=auth(admin_token),
+            json={"protocol": "https", "ip": "sms.example.com", "port": "443", "token": "gateway-secret"},
+        )
+
+    with TestSession() as db:
+        assert db.query(SystemSetting).filter(SystemSetting.key.like("sms_gateway_%")).count() == 0
+
+    monkeypatch.setattr(sms_ext, "record", original_record)
+    updated = client.patch(
+        "/api/v1/admin/sms-gateway",
+        headers=auth(admin_token),
+        json={"protocol": "https", "ip": "sms.example.com", "port": "443", "token": "gateway-secret"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["token_configured"] is True
+    assert "gateway-secret" not in updated.text
+
+    with TestSession() as db:
+        token = db.query(SystemSetting).filter_by(key="sms_gateway_token").one()
+        assert token.value == "gateway-secret"
+        db.query(SystemSetting).filter(SystemSetting.key.like("sms_gateway_%")).delete(synchronize_session=False)
+        db.commit()
+
+
+def test_sms_gateway_rejects_invalid_ports_urls_and_unknown_fields(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    headers = auth(admin_token)
+
+    invalid_port = client.patch(
+        "/api/v1/admin/sms-gateway", headers=headers,
+        json={"ip": "sms.example.com", "port": "70000"},
+    )
+    assert invalid_port.status_code == 400
+
+    invalid_url = client.patch(
+        "/api/v1/admin/sms-gateway", headers=headers,
+        json={"ip": "https://sms.example.com/internal/path"},
+    )
+    assert invalid_url.status_code == 400
+
+    unknown = client.patch(
+        "/api/v1/admin/sms-gateway", headers=headers,
+        json={"ip": "sms.example.com", "enabled": True},
+    )
+    assert unknown.status_code == 422
+
+
+
+def test_client_sms_recipients_do_not_expose_provider_metadata(client, campaign):
+    with TestSession() as db:
+        message = db.query(Message).filter_by(campaign_id=campaign["id"]).first()
+        message.provider_id = "internal-provider-reference"
+        message.error = "raw provider diagnostic details"
+        message.status = "delivery_failed"
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/client/sms/campaigns/{campaign['id']}/recipients",
+        headers=auth(campaign["client_token"]),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()[0]["status"] == "delivery_failed"
+    assert "provider_id" not in response.json()[0]
+    assert "error" not in response.json()[0]
+    assert "internal-provider-reference" not in response.text
+    assert "raw provider diagnostic details" not in response.text
+
+
+def test_sms_gateway_builds_valid_url_for_unbracketed_ipv6_host(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    response = client.patch(
+        "/api/v1/admin/sms-gateway",
+        headers=auth(admin_token),
+        json={"protocol": "https", "ip": "2001:db8::10", "port": "8443"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["base_url"] == "https://[2001:db8::10]:8443"
+
+    with TestSession() as db:
+        db.query(SystemSetting).filter(SystemSetting.key.like("sms_gateway_%")).delete(synchronize_session=False)
+        db.commit()
+
+
+def test_sms_gateway_rejects_malformed_url_and_control_characters(client):
+    _, admin_email, admin_password = make_user("admin")
+    admin_token = login(client, admin_email, admin_password)
+    headers = auth(admin_token)
+
+    malformed = client.patch(
+        "/api/v1/admin/sms-gateway", headers=headers,
+        json={"ip": "https://[not-an-ip"},
+    )
+    assert malformed.status_code == 400
+    assert "malformed" in malformed.json()["detail"]
+
+    control_token = client.patch(
+        "/api/v1/admin/sms-gateway", headers=headers,
+        json={"token": "bad-token" + chr(127) + "value"},
+    )
+    assert control_token.status_code == 400
+    assert "control characters" in control_token.json()["detail"]

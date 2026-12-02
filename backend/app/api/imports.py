@@ -6,16 +6,20 @@ a list never sends SMS, publishes social posts or launches ads.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import contacts
-from app.api.files import _out, _prepare, _store
+from app.api.files import _client_request, _out, _prepare, _store
 from app.audit import record
 from app.config import settings
 from app.db import get_db
 from app.models import Message, SMSCampaign, ServiceRequest, User
+from app.catalog import canonical_status
+from app.workflow_states import TERMINAL_STAGES
 from app.security import current_user, require_roles
 from app.utils import notify
 
@@ -57,7 +61,9 @@ async def import_campaign_recipients(
     user: User = Depends(require_roles(*MANAGE)),
 ):
     """Append imported recipients to an unsent campaign. Never starts sending."""
-    campaign = db.get(SMSCampaign, campaign_id)
+    campaign = db.scalar(
+        select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update()
+    )
     if not campaign:
         raise HTTPException(404, "Campaign not found")
     if campaign.status not in UNSENT_STATUSES:
@@ -65,6 +71,15 @@ async def import_campaign_recipients(
             409,
             "Recipients cannot be changed after submission has started",
         )
+    if campaign.status == "paused":
+        sent_or_unknown = db.scalar(
+            select(Message.id).where(
+                Message.campaign_id == campaign.id,
+                Message.status.notin_(["queued", "paused", "invalid", "duplicate", "cancelled"]),
+            ).limit(1)
+        )
+        if sent_or_unknown is not None:
+            raise HTTPException(409, "Recipients cannot be changed on a paused campaign with submitted or uncertain messages")
     data = await upload.read(IMPORT_LIMIT_BYTES + 1)
     if len(data) > IMPORT_LIMIT_BYTES:
         raise HTTPException(413, "Recipient file exceeds the 5 MB limit")
@@ -72,11 +87,17 @@ async def import_campaign_recipients(
     if parsed.error:
         raise HTTPException(400, parsed.error)
 
-    existing = set(campaign.recipients or [])
-    added = [number for number in parsed.recipients if number not in existing]
+    existing = list(campaign.recipients or [])
+    existing_set = set(existing)
+    added = []
+    for number in parsed.recipients:
+        if number not in existing_set:
+            added.append(number)
+            existing_set.add(number)
     for number in added:
         db.add(Message(campaign_id=campaign.id, recipient=number, status="queued"))
-    campaign.recipients = list(existing) + added
+    # Preserve the existing delivery order and append new numbers in file order.
+    campaign.recipients = existing + added
     campaign.accepted_count = len(campaign.recipients)
     campaign.invalid_count = (campaign.invalid_count or 0) + len(parsed.invalid) + len(parsed.duplicates)
 
@@ -106,31 +127,48 @@ async def bulk_photo_upload(
     user: User = Depends(current_user),
 ):
     """Upload a batch of source photos for an existing client request."""
-    request = db.get(ServiceRequest, request_id)
-    if not request or request.client_id != user.id:
-        raise HTTPException(404, "Request not found")
+    request = _client_request(db, request_id, user.id)
+    if canonical_status(request.status) in TERMINAL_STAGES:
+        raise HTTPException(409, "A request in a final stage cannot receive new source files")
     if not uploads:
         raise HTTPException(400, "No files were selected")
     if len(uploads) > 50:
         raise HTTPException(400, "A maximum of 50 files can be uploaded at once")
 
-    # Validate every file first: a bad file in the batch must not leave
-    # partially uploaded bytes in private storage or half a batch in the DB.
+    # Validate every file first, then persist the complete batch as one unit.
     prepared = []
-    for upload in uploads:
-        safe_name, content = await _prepare(upload)
-        prepared.append((upload, safe_name, content))
-    saved = [
-        _store(db, safe_name, content, upload, request.id, user, "source")
-        for upload, safe_name, content in prepared
-    ]
-    for who in db.scalars(
-        select(User).where(User.role.in_(["admin", "super_admin", "manager"]))
-    ).all():
-        notify(db, who.id, "New photo batch",
-               f"{len(saved)} files uploaded for {request.public_id}",
-               kind="file", request_id=request.id)
-    record(db, user, "photos_uploaded", "service_request", request.id,
-           "", f"count={len(saved)}")
-    db.commit()
+    saved = []
+    total_size = 0
+    try:
+        for upload in uploads:
+            safe_name, temporary_path, size = await _prepare(upload)
+            prepared.append((upload, safe_name, temporary_path, size))
+            total_size += size
+            if total_size > settings.max_upload_bytes:
+                raise HTTPException(
+                    413,
+                    "Combined upload exceeds the configured batch size limit",
+                )
+
+        for _, safe_name, temporary_path, size in prepared:
+            saved.append(
+                _store(db, safe_name, temporary_path, size, request.id, user, "source")
+            )
+
+        for who in db.scalars(
+            select(User).where(User.role.in_(["admin", "super_admin", "manager"]))
+        ).all():
+            notify(db, who.id, "New photo batch",
+                   f"{len(saved)} files uploaded for {request.public_id}",
+                   kind="file", request_id=request.id)
+        record(db, user, "photos_uploaded", "service_request", request.id,
+               "", f"count={len(saved)}")
+        db.commit()
+    except Exception:
+        db.rollback()
+        for _, _, temporary_path, _ in prepared:
+            temporary_path.unlink(missing_ok=True)
+        for attachment in saved:
+            (Path(settings.upload_dir) / attachment.storage_name).unlink(missing_ok=True)
+        raise
     return [_out(attachment) for attachment in saved]

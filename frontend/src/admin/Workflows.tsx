@@ -88,7 +88,7 @@ export default function Workflows() {
         title="Workflows"
         description="Every client request in one view, already routed to its service queue by service type. Stage changes never send SMS or publish external content."
       />
-      <div className="cs-panel mb-5 flex flex-wrap gap-4 p-5">
+      <div className="cs-panel mb-5 flex flex-wrap items-end gap-4 p-5 sm:p-6">
         <label className="grid gap-1 text-sm" htmlFor="workflow-status">
           <span className="text-muted">Stage</span>
           <select id="workflow-status" className="cs-input min-w-52" value={status} onChange={(e) => setStatus(e.target.value)}>

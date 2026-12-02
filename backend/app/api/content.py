@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.audit import record
 from app.bootstrap import DEFAULT_SETTINGS
+from app.config import settings
 from app.db import get_db
+from app.email_delivery import email_is_configured
 from app.models import (Announcement, PortfolioItem, ServiceCategory,
                         SystemSetting, User)
 from app.schemas import AnnouncementIn, PortfolioIn, ServiceCategoryIn, SettingIn
@@ -34,6 +36,16 @@ def _announcement_out(a):
             "published_at": a.published_at, "created_at": a.created_at}
 
 
+def _is_secret_setting(key: str) -> bool:
+    secret_markers = ("token", "secret", "password", "api_key", "apikey")
+    return any(marker in key.lower() for marker in secret_markers)
+
+
+def _public_admin_settings(rows):
+    """Return editable business settings without exposing integration secrets."""
+    return {row.key: row.value for row in rows if not _is_secret_setting(row.key)}
+
+
 @router.get("/public/services")
 def public_services(db: Session = Depends(get_db)):
     rows = db.scalars(select(ServiceCategory).where(ServiceCategory.is_active.is_(True))
@@ -45,7 +57,7 @@ def public_services(db: Session = Depends(get_db)):
 @router.get("/public/portfolio")
 def public_portfolio(db: Session = Depends(get_db)):
     rows = db.scalars(select(PortfolioItem).where(PortfolioItem.is_published.is_(True))
-                      .order_by(PortfolioItem.created_at.desc())).all()
+                      .order_by(PortfolioItem.created_at.desc()).limit(500)).all()
     return [_portfolio_out(p) for p in rows]
 
 
@@ -70,6 +82,18 @@ def public_settings(db: Session = Depends(get_db)):
     rows = db.scalars(select(SystemSetting)).all()
     values = {r.key: r.value for r in rows}
     return {key: values.get(key, default) for key, default in DEFAULT_SETTINGS.items()}
+
+
+@router.get("/admin/email/status")
+def admin_email_status(user: User = Depends(require_roles("admin", "super_admin"))):
+    configured = email_is_configured()
+    return {
+        "configured": configured,
+        "transport": "SMTP" if configured else "Not configured",
+        "secure_transport": bool(settings.smtp_ssl or settings.smtp_starttls) if configured else False,
+        "sender_configured": bool(settings.smtp_from),
+        "public_url_configured": bool(settings.public_app_url),
+    }
 
 
 @router.get("/admin/categories")
@@ -108,7 +132,7 @@ def update_category(category_id: int, data: ServiceCategoryIn, db: Session = Dep
 
 @router.get("/admin/portfolio")
 def admin_portfolio(db: Session = Depends(get_db), user: User = Depends(require_roles(*MANAGE, "staff"))):
-    rows = db.scalars(select(PortfolioItem).order_by(PortfolioItem.created_at.desc())).all()
+    rows = db.scalars(select(PortfolioItem).order_by(PortfolioItem.created_at.desc()).limit(500)).all()
     return [_portfolio_out(p) for p in rows]
 
 
@@ -150,7 +174,7 @@ def update_portfolio(item_id: int, data: PortfolioIn, db: Session = Depends(get_
 
 @router.get("/admin/announcements")
 def admin_announcements(db: Session = Depends(get_db), user: User = Depends(require_roles(*MANAGE, "staff"))):
-    rows = db.scalars(select(Announcement).order_by(Announcement.created_at.desc())).all()
+    rows = db.scalars(select(Announcement).order_by(Announcement.created_at.desc()).limit(500)).all()
     return [_announcement_out(a) for a in rows]
 
 
@@ -183,13 +207,15 @@ def update_announcement(item_id: int, data: AnnouncementIn, db: Session = Depend
 @router.get("/admin/settings")
 def admin_settings(db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "super_admin"))):
     rows = db.scalars(select(SystemSetting)).all()
-    return {r.key: r.value for r in rows}
+    return _public_admin_settings(rows)
 
 
 @router.patch("/admin/settings")
 def update_settings(items: list[SettingIn], db: Session = Depends(get_db),
                     user: User = Depends(require_roles("admin", "super_admin"))):
     for item in items:
+        if _is_secret_setting(item.key):
+            raise HTTPException(400, "Manage credentials through the dedicated integration settings")
         try:
             validate_setting(item.key, item.value)
         except ValueError as exc:
@@ -202,4 +228,4 @@ def update_settings(items: list[SettingIn], db: Session = Depends(get_db),
     record(db, user, "settings_updated", "system_setting", 0)
     db.commit()
     rows = db.scalars(select(SystemSetting)).all()
-    return {r.key: r.value for r in rows}
+    return _public_admin_settings(rows)

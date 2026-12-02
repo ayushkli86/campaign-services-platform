@@ -20,20 +20,20 @@ export default function AdminPayments() {
   const toast = useToast();
   const [target, setTarget] = useState<Payment | null>(null);
   const payments = useApiQuery<Payment[]>(["admin", "payments"], "/admin/payments");
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { amount: 1, reason: "" } });
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { amount: 1, reason: "" } });
   const refund = useApiMutation<{ id: number; amount: number }, { id: number; values: Values }>(
     ({ id, values }) => api.post(`/admin/payments/${id}/refunds`, values),
     {
       invalidate: [["admin", "payments"], ["admin", "invoices"], ["client", "payments"], ["admin", "overview"]],
       onSuccess: () => { toast.push("Refund recorded."); setTarget(null); form.reset(); },
-      onError: (error) => { toast.push(errorMessage(error), "error"); setTarget(null); },
+      onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
 
   return (
     <>
       <PageHeader eyebrow="Operations center" title="Payments" description="Recorded payments and refunds. Refunds adjust the linked invoice balance." />
-      <div className="cs-panel">
+      <div className="cs-panel overflow-hidden">
         <QueryPanel query={payments} empty={<EmptyState title="No payments recorded" description="Payments recorded against invoices will appear here." />}>
           {(rows) => (
             <DataTable
@@ -41,11 +41,11 @@ export default function AdminPayments() {
               rowKey={(row) => row.id}
               columns={[
                 { key: "id", header: "Reference", cell: (row) => <span className="font-semibold">{row.public_id}</span> },
-                { key: "invoice", header: "Invoice ID", cell: (row) => `#${row.invoice_id}` },
+                { key: "invoice", header: "Invoice ID", hideBelow: "md", cell: (row) => `#${row.invoice_id}` },
                 { key: "amount", header: "Amount", cell: (row) => money(row.amount) },
                 { key: "method", header: "Method", cell: (row) => row.method },
-                { key: "reference", header: "Reference", cell: (row) => row.reference || "—" },
-                { key: "date", header: "Date", cell: (row) => dateText(row.created_at) },
+                { key: "reference", header: "Reference", hideBelow: "lg", cell: (row) => row.reference || "—" },
+                { key: "date", header: "Date", hideBelow: "md", cell: (row) => dateText(row.created_at) },
                 { key: "action", header: "Action", cell: (row) => <button className="text-sm font-semibold text-danger hover:underline" type="button" onClick={() => { setTarget(row); form.reset({ amount: row.amount, reason: "" }); }}>Refund</button> },
               ]}
             />
@@ -58,6 +58,7 @@ export default function AdminPayments() {
         description={target ? `Up to ${money(target.amount)} can be refunded against ${target.public_id}. This adjusts invoice balances and cannot be undone here.` : ""}
         confirmLabel="Record refund"
         tone="danger"
+        busy={refund.isPending}
         onClose={() => setTarget(null)}
         onConfirm={() => {
           const values = form.getValues();

@@ -1,10 +1,10 @@
 import os
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
-from sqlalchemy import select, func
+from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import select, func, or_, update, text
 from app.db import Base, engine, get_db, SessionLocal
-from app.models import User, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog
+from app.models import User, ServiceRequest, SMSCampaign, Message, ProjectMessage, AuditLog, Quotation
 from app.utils import normalize_nepali_phone, notify
 from app.schemas import RegisterIn, LoginIn, RequestIn, StatusIn, AssignIn, PlanIn, QuoteIn, SMSRequestIn, MessageIn
 from app.security import hash_password, verify_password, create_token, current_user, require_roles
@@ -13,7 +13,7 @@ from app.config import settings
 from app.catalog import QUEUE_KEYS, REQUEST_STATUSES, SERVICE_QUEUES, canonical_status, queue_key_for
 from app.request_engine import classify, new_request_id, queue_keys, queue_label, route_key_for
 from app.sms_estimate import estimate_sms, snapshot
-from app.workflow_states import validate_change
+from app.workflow_states import TERMINAL_STAGES, validate_change
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
 from app.events import event_type_for_status, publish
@@ -50,7 +50,21 @@ def audit(db, actor, action, entity_type, entity_id, old="", new="", result="suc
 @app.get("/health")
 @app.get("/api/health")
 def health():
+    # Liveness only: the process can answer HTTP requests.
     return {"status": "ok"}
+
+
+@app.get("/ready")
+@app.get("/api/ready")
+def readiness():
+    # Readiness also verifies the configured database connection. Keep provider
+    # errors out of the response so credentials/hosts never leak to monitoring.
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(503, "Service is not ready")
+    return {"status": "ready", "database": "connected"}
 
 
 @app.get("/api/v1/catalog")
@@ -135,41 +149,53 @@ def create_sms_request(data: SMSRequestIn, db: Session = Depends(get_db), user: 
 
 @app.get("/api/v1/client/requests")
 def my_requests(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    rows = db.scalars(select(ServiceRequest).where(ServiceRequest.client_id == user.id).order_by(ServiceRequest.created_at.desc())).all()
+    rows = db.scalars(select(ServiceRequest).where(ServiceRequest.client_id == user.id)
+                      .order_by(ServiceRequest.created_at.desc(), ServiceRequest.id.desc()).limit(500)).all()
     return [{"id":r.id,"public_id":r.public_id,"service_type":r.service_type,"title":r.title,
              "status":canonical_status(r.status),"created_at":r.created_at} for r in rows]
 
 @app.get("/api/v1/admin/queues/{queue_ref}")
-def admin_queue(queue_ref: str, q: str | None = None, db: Session = Depends(get_db),
-                user: User = Depends(require_roles("admin","manager","staff"))):
-    """One canonical queue view; legacy service paths resolve to their queue."""
+def admin_queue(queue_ref: str, q: str | None = None,
+                skip: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=500),
+                db: Session = Depends(get_db),
+                user: User = Depends(require_roles("admin", "manager", "staff"))):
+    """One canonical queue view; filters run in SQL before pagination."""
     keys = queue_keys(db)
     target = queue_ref if queue_ref in QUEUE_KEYS else route_key_for(db, queue_ref)
-    query = select(ServiceRequest).order_by(ServiceRequest.created_at.asc())
+    matching_types = [service for service, key in keys.items() if key == target]
+    query = select(ServiceRequest, User.name).join(User, ServiceRequest.client_id == User.id)
+    query = query.where(ServiceRequest.service_type.in_(matching_types))
     if user.role == "staff":
         query = query.where(ServiceRequest.assigned_to == user.id)
-    rows = [row for row in db.scalars(query).all()
-            if keys.get(row.service_type, queue_key_for(row.service_type)) == target]
-    names = {person.id: person.name for person in db.scalars(select(User)).all()}
-    output = [{"id": r.id, "public_id": r.public_id, "client_id": r.client_id,
-               "client": names.get(r.client_id), "service_type": r.service_type,
-               "queue_key": target, "queue": queue_label(target), "title": r.title,
-               "description": r.description, "status": canonical_status(r.status), "priority": r.priority,
-               "assigned_to": r.assigned_to, "created_at": r.created_at} for r in rows]
-    if q:
+    if q and q.strip():
         needle = q.strip().lower()
-        output = [row for row in output if any(needle in str(value or "").lower() for value in (
-            row["public_id"], row["title"], row["description"], row["client"], row["service_type"]))]
-    return output
+        query = query.where(or_(
+            func.lower(ServiceRequest.public_id).contains(needle, autoescape=True),
+            func.lower(ServiceRequest.title).contains(needle, autoescape=True),
+            func.lower(ServiceRequest.description).contains(needle, autoescape=True),
+            func.lower(User.name).contains(needle, autoescape=True),
+            func.lower(ServiceRequest.service_type).contains(needle, autoescape=True),
+        ))
+    rows = db.execute(
+        query.order_by(ServiceRequest.created_at.asc(), ServiceRequest.id.asc())
+        .offset(skip).limit(limit)
+    ).all()
+    return [{"id": request.id, "public_id": request.public_id, "client_id": request.client_id,
+             "client": client_name, "service_type": request.service_type,
+             "queue_key": target, "queue": queue_label(target), "title": request.title,
+             "description": request.description, "status": canonical_status(request.status),
+             "priority": request.priority, "assigned_to": request.assigned_to,
+             "created_at": request.created_at}
+            for request, client_name in rows]
 
 @app.post("/api/v1/admin/requests/{request_id}/status")
-def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager","staff"))):
-    req = db.get(ServiceRequest, request_id)
+def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "super_admin", "manager", "staff"))):
+    req = db.scalar(select(ServiceRequest).where(ServiceRequest.id == request_id).with_for_update())
     if not req: raise HTTPException(404, "Request not found")
     if user.role == "staff" and req.assigned_to != user.id: raise HTTPException(403, "Not assigned to this request")
     target = validate_change(req.status, data.status, user.role)
     old = req.status; req.status = target
-    if data.note and user.role in {"admin","manager"}: req.internal_notes += "\n" + data.note
+    if data.note and user.role in {"admin", "super_admin", "manager"}: req.internal_notes += "\n" + data.note
     audit(db,user,"status_changed","service_request",req.id,old,target)
     # The note is internal: clients get the shared status change only.
     previous_label = canonical_status(old).replace("_", " ").title()
@@ -187,11 +213,14 @@ def update_status(request_id: int, data: StatusIn, db: Session = Depends(get_db)
     return {"id":req.id,"status":target}
 
 @app.post("/api/v1/admin/requests/{request_id}/assign")
-def assign(request_id: int, data: AssignIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
-    req = db.get(ServiceRequest, request_id)
+def assign(request_id: int, data: AssignIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "super_admin", "manager"))):
+    req = db.scalar(select(ServiceRequest).where(ServiceRequest.id == request_id).with_for_update())
     staff = db.get(User, data.staff_id)
     if not req or not staff: raise HTTPException(404, "Request or staff user not found")
-    if staff.role not in {"staff","manager","admin"}: raise HTTPException(400, "Assignee must be staff or admin")
+    if canonical_status(req.status) in TERMINAL_STAGES:
+        raise HTTPException(409, "A request in a final stage cannot be reassigned")
+    if staff.role not in {"staff", "manager", "admin", "super_admin"} or not staff.is_active:
+        raise HTTPException(400, "Assignee must be an active staff or admin account")
     old=req.assigned_to; req.assigned_to=staff.id
     audit(db,user,"assigned","service_request",req.id,old,staff.id)
     publish(db, req, "request.assigned", user, audiences=("admin",))
@@ -199,10 +228,12 @@ def assign(request_id: int, data: AssignIn, db: Session = Depends(get_db), user:
     return {"assigned_to":staff.id}
 
 @app.post("/api/v1/admin/requests/{request_id}/plan")
-def plan_request(request_id: int, data: PlanIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
+def plan_request(request_id: int, data: PlanIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "super_admin", "manager"))):
     """Explicit planning controls; nothing here starts, sends or completes work."""
-    req = db.get(ServiceRequest, request_id)
+    req = db.scalar(select(ServiceRequest).where(ServiceRequest.id == request_id).with_for_update())
     if not req: raise HTTPException(404, "Request not found")
+    if canonical_status(req.status) in TERMINAL_STAGES:
+        raise HTTPException(409, "A request in a final stage cannot be replanned")
     if data.priority is not None:
         if data.priority not in {"low","normal","high","urgent"}:
             raise HTTPException(400, "Invalid priority")
@@ -219,11 +250,19 @@ def plan_request(request_id: int, data: PlanIn, db: Session = Depends(get_db), u
     return {"priority":req.priority,"deadline":req.requested_deadline}
 
 @app.post("/api/v1/admin/requests/{request_id}/quote")
-def quote(request_id: int, data: QuoteIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin","manager"))):
-    req=db.get(ServiceRequest,request_id)
+def quote(request_id: int, data: QuoteIn, db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "super_admin", "manager"))):
+    req=db.scalar(select(ServiceRequest).where(ServiceRequest.id == request_id).with_for_update())
     if not req: raise HTTPException(404,"Request not found")
+    if canonical_status(req.status) in TERMINAL_STAGES:
+        raise HTTPException(409, "A request in a final stage cannot receive a new quote")
+    pending_quotation = db.scalar(select(Quotation.id).where(
+        Quotation.request_id == req.id, Quotation.status == "sent"
+    ).limit(1))
+    if pending_quotation is not None:
+        raise HTTPException(409, "A quotation is already awaiting the client decision")
+    previous_status = req.status
     req.quote_amount=data.amount; req.quote_currency=data.currency; req.status="client_review"
-    audit(db,user,"quote_created","service_request",req.id,"",f"{data.currency} {data.amount}")
+    audit(db,user,"quote_created","service_request",req.id,previous_status,f"{data.currency} {data.amount}")
     publish(db, req, "request.status_updated", user,
             audiences=("client", "admin"), status=req.status)
     db.commit()
@@ -231,9 +270,10 @@ def quote(request_id: int, data: QuoteIn, db: Session = Depends(get_db), user: U
 
 @app.post("/api/v1/client/requests/{request_id}/accept-quote")
 def accept_quote(request_id:int, db:Session=Depends(get_db), user:User=Depends(current_user)):
-    req=db.get(ServiceRequest,request_id)
+    req=db.scalar(select(ServiceRequest).where(ServiceRequest.id == request_id).with_for_update())
     if not req or req.client_id != user.id: raise HTTPException(404,"Request not found")
-    if canonical_status(req.status) != "client_review": raise HTTPException(409,"No quote awaiting approval")
+    if canonical_status(req.status) != "client_review" or req.quote_amount is None:
+        raise HTTPException(409,"No quote awaiting approval")
     req.client_approved_quote=True; req.status="working"
     publish(db, req, "request.status_updated", user, audiences=("admin",), status=req.status)
     db.commit()
@@ -245,7 +285,9 @@ def sms_queue(db:Session=Depends(get_db), user:User=Depends(require_roles("admin
                        "awaiting_client_approval", "awaiting_payment", "approved",
                        "ready_to_send", "submitting", "submitted", "paused",
                        "partially_delivered", "delivery_failed", "unknown"]
-    rows=db.scalars(select(SMSCampaign).where(SMSCampaign.status.in_(active_statuses))).all()
+    rows=db.scalars(select(SMSCampaign).options(selectinload(SMSCampaign.request))
+                    .where(SMSCampaign.status.in_(active_statuses))
+                    .order_by(SMSCampaign.created_at.desc(), SMSCampaign.id.desc()).limit(200)).all()
     return [{"id":c.id,"request_id":c.request_id,"public_id":c.request.public_id if c.request else None,
              "message_text":c.message_text,"recipient_count":len(c.recipients),"status":c.status,
              "accepted_count":c.accepted_count,"invalid_count":c.invalid_count,
@@ -255,7 +297,7 @@ def sms_queue(db:Session=Depends(get_db), user:User=Depends(require_roles("admin
 
 @app.post("/api/v1/admin/sms-campaigns/{campaign_id}/approve")
 def approve_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(require_roles("admin"))):
-    c=db.get(SMSCampaign,campaign_id)
+    c = db.scalar(select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update())
     if not c: raise HTTPException(404,"Campaign not found")
     if c.status != "awaiting_review": raise HTTPException(409,"Campaign is not awaiting review")
     c.status="approved"
@@ -272,7 +314,9 @@ def approve_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(r
 
 @app.post("/api/v1/admin/sms-campaigns/{campaign_id}/execute")
 async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(require_roles("admin"))):
-    c=db.get(SMSCampaign,campaign_id)
+    # Serialize execution with approve/pause/cancel/import operations before
+    # changing state or starting provider I/O.
+    c = db.scalar(select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update())
     if not c: raise HTTPException(404,"Campaign not found")
     if c.status != "approved": raise HTTPException(409,"Campaign must be approved before execution")
     if not c.recipients: raise HTTPException(400,"No recipients")
@@ -293,9 +337,9 @@ async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Dep
         result = await provider.send(c.recipients, c.message_text)
         c.provider_response=result
         c.status="submitted"  # Provider acceptance is not delivery confirmation.
-        for recipient in db.scalars(select(Message).where(Message.campaign_id == c.id)).all():
-            if recipient.status == "queued":
-                recipient.status = "submitted"
+        db.execute(update(Message).where(
+            Message.campaign_id == c.id, Message.status == "queued"
+        ).values(status="submitted"))
         audit(db,user,"sms_submitted","sms_campaign",c.id,"approved","submitted")
         if req:
             notify(db, req.client_id, "Campaign submitted",
@@ -306,19 +350,38 @@ async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Dep
         db.commit()
         return {"status":"submitted","provider_response":result,"note":"Submission accepted/returned by provider; delivery is not confirmed."}
     except Exception as exc:
-        c.status="unknown"
-        for recipient in db.scalars(select(Message).where(Message.campaign_id == c.id)).all():
-            if recipient.status in {"queued", "submitting"}:
-                recipient.status = "unknown"
-        c.provider_response={"error_type":type(exc).__name__,"message":"Submission outcome may be unknown; manual provider reconciliation required."}
-        audit(db,user,"sms_submission_unknown","sms_campaign",c.id,"submitting","unknown","unknown")
-        if req:
-            notify(db, req.client_id, "Campaign status uncertain",
-                   f"Campaign for {req.public_id} needs provider reconciliation before delivery is known.",
-                   kind="sms", request_id=req.id)
-            publish(db, req, "campaign.status_updated", user,
-                    audiences=("client", "admin"), status=c.status, raw_status=True)
-        db.commit()
+        # The provider may already have accepted the request. Start a fresh
+        # transaction after any failed notification/commit and persist an
+        # explicit unknown state so this campaign can never be blindly retried.
+        db.rollback()
+        c = db.scalar(
+            select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update()
+        )
+        if c:
+            c.status = "unknown"
+            db.execute(update(Message).where(
+                Message.campaign_id == c.id,
+                Message.status.in_(["queued", "submitting", "submitted"]),
+            ).values(status="unknown"))
+            c.provider_response = {
+                "error_type": type(exc).__name__,
+                "message": "Submission outcome may be unknown; manual provider reconciliation required.",
+            }
+            audit(db, user, "sms_submission_unknown", "sms_campaign", c.id,
+                  "submitting", "unknown", "unknown")
+            req = db.get(ServiceRequest, c.request_id)
+            if req:
+                try:
+                    with db.begin_nested():
+                        notify(db, req.client_id, "Campaign status uncertain",
+                               f"Campaign for {req.public_id} needs provider reconciliation before delivery is known.",
+                               kind="sms", request_id=req.id)
+                        publish(db, req, "campaign.status_updated", user,
+                                audiences=("client", "admin"), status=c.status, raw_status=True)
+                except Exception:
+                    # State and audit record take priority over optional alerts.
+                    pass
+            db.commit()
         raise HTTPException(502,"SMS submission outcome is unknown. Do not retry until reconciled with provider.")
 
 @app.get("/api/v1/admin/audit-logs")
@@ -329,7 +392,7 @@ def audit_logs(db:Session=Depends(get_db), user:User=Depends(require_roles("admi
              "result":x.result,"created_at":x.created_at} for x in rows]
 
 @app.get("/api/v1/admin/aakashsms/credits")
-async def credits(db: Session = Depends(get_db), user:User=Depends(require_roles("admin"))):
+async def credits(db: Session = Depends(get_db), user:User=Depends(require_roles("admin", "super_admin"))):
     try:
         provider = AakashSMS.from_db(db)
     except AttributeError:
