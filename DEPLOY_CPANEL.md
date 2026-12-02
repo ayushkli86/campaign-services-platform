@@ -27,8 +27,8 @@ The project uses PostgreSQL in production. The `.env.example` and Docker configu
 Example layout:
 
 ```
-/home/USER/campaign_backend/       <- backend app/, migrations/, passenger_wsgi.py
-/home/USER/campaign_backend/uploads/ <- private uploads; never public
+/home/USER/backend/       <- backend app/, migrations/, passenger_wsgi.py
+/home/USER/backend/uploads/ <- private uploads; never public
 /home/USER/public_html/            <- contents of frontend/dist/
 /home/USER/csp-source/             <- reviewed Git checkout and release scripts
 ```
@@ -42,7 +42,7 @@ In **Setup Python App**:
 | Setting | Value |
 | --- | --- |
 | Python version | 3.11 or 3.12 |
-| Application root | `/home/USER/campaign_backend` |
+| Application root | `/home/USER/backend` |
 | Application URL | `yourdomain.com/api` |
 | Startup file | `passenger_wsgi.py` |
 | Entry point | `application` |
@@ -52,8 +52,8 @@ The Passenger adapter bridges the ASGI FastAPI app to the WSGI interface. When m
 Install backend requirements into the virtual environment created by cPanel:
 
 ```bash
-source /home/USER/virtualenv/campaign_backend/3.12/bin/activate
-pip install -r /home/USER/campaign_backend/requirements.txt
+source /home/USER/virtualenv/backend/3.12/bin/activate
+pip install -r /home/USER/backend/requirements.txt
 ```
 
 Use the exact virtualenv path shown by cPanel. When `requirements.txt` changes, install the reviewed requirements into this virtualenv before running the release script; the script copies the requirements file and checks that the new application imports, but it does not run an unreviewed package installation during release.
@@ -116,7 +116,7 @@ pg_restore --list /secure/path/campaign-YYYYMMDD-HHMM.dump
 Apply migrations only after reviewing them and verifying the backup:
 
 ```bash
-cd /home/USER/campaign_backend
+cd /home/USER/backend
 python -m alembic current
 python -m alembic heads
 python -m alembic upgrade head
@@ -170,15 +170,15 @@ Review the script and its target paths before execution. Example after setting t
 export ALLOW_PRODUCTION_DEPLOY=YES
 export DATABASE_BACKUP_VERIFIED=YES
 export DATABASE_BACKUP_FILE=/secure/path/campaign-YYYYMMDD-HHMM.dump
-export APP_DIR="$HOME/campaign_backend"
+export APP_DIR="$HOME/backend"
 export WEB_DIR="$HOME/public_html"
-export PYTHON_BIN="$HOME/virtualenv/campaign_backend/3.12/bin/python"
+export PYTHON_BIN="$HOME/virtualenv/backend/3.12/bin/python"
 ./scripts/deploy-cpanel.sh
 ```
 
-The script applies Alembic migrations and publishes the frontend. It does not restart the cPanel Python application. Restart manually from **Setup Python App** only after reviewing the release output. Keep the source and frontend backups until health checks and role-based workflows pass.
+The script defaults to `$HOME/backend`, `$HOME/public_html`, and `$HOME/virtualenv/backend/3.12/bin/python`; override these with `APP_DIR`, `WEB_DIR`, and `PYTHON_BIN` only if cPanel shows different paths. It stages the backend, preserves host-specific `.htaccess` directives outside the marked Campaign Platform block, publishes the SPA entry point last, and stores rollback copies under `$APP_DIR/.release-backups` (outside `public_html`). Once Alembic is invoked, the script deliberately does not restore old backend code automatically: inspect the database revision and recovery plan before proceeding. It does not restart the cPanel Python application. Restart manually from **Setup Python App** only after reviewing the release output. Keep the source and frontend backups until health checks and role-based workflows pass.
 
-If deployment fails, inspect the database's Alembic revision before restarting. The script can restore backend source files, but it cannot automatically reverse a PostgreSQL migration.
+If deployment fails, inspect the database's Alembic revision before restarting. Before Alembic is invoked, the script can restore backend source files. After Alembic is invoked, it leaves the new backend in place because the database may have advanced; it cannot automatically reverse a PostgreSQL migration.
 
 ## 8. Post-release verification
 

@@ -1,3 +1,4 @@
+# BEGIN CAMPAIGN PLATFORM MANAGED RULES
 Options -Indexes
 
 <IfModule mod_rewrite.c>
@@ -22,3 +23,4 @@ Options -Indexes
 <FilesMatch "(^\.env|^\.git|\.sql$|\.dump$|\.sqlite3?$|\.db$|\.log$|\.bak$)">
   Require all denied
 </FilesMatch>
+# END CAMPAIGN PLATFORM MANAGED RULES
