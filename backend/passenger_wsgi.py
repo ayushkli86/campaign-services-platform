@@ -29,10 +29,14 @@ class ApiPrefixMiddleware:
         self.prefix = prefix
 
     def __call__(self, environ, start_response):
-        if self.prefix and environ.get("SCRIPT_NAME", "") == self.prefix:
+        # APP_ROOT_PATH may be unset under cPanel's Passenger/LiteSpeed; the
+        # mount point the server stripped into SCRIPT_NAME is authoritative.
+        prefix = self.prefix or environ.get("SCRIPT_NAME", "").rstrip("/")
+        path = environ.get("PATH_INFO", "")
+        if prefix and path != prefix and not path.startswith(prefix + "/"):
             environ = dict(environ)
             environ["SCRIPT_NAME"] = ""
-            environ["PATH_INFO"] = self.prefix + environ.get("PATH_INFO", "")
+            environ["PATH_INFO"] = prefix + path
         return self.wsgi_app(environ, start_response)
 
 
