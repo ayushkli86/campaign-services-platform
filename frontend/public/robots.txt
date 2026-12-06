@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /client/
+Disallow: /_console/
+
+Sitemap: https://communicationportal.top/sitemap.xml

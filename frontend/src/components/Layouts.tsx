@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useScroll, useSpring } from "motion/react";
+import { useScrollReveal } from "../lib/scrollReveal";
 import {
+  ArrowUp,
   BarChart3,
   Bell,
   BriefcaseBusiness,
@@ -58,12 +61,51 @@ const publicNav = [
   { to: "/contact", label: "Contact" },
 ];
 
+/** Thin reading-progress bar plus a back-to-top button that appears after scrolling. */
+function ScrollAids() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 140, damping: 28, mass: 0.3 });
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShow(window.scrollY > 700);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const toTop = () => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  };
+  return (
+    <>
+      <motion.div aria-hidden style={{ scaleX }} className="fixed inset-x-0 top-0 z-[60] h-[3px] origin-left bg-gradient-to-r from-emerald-400 to-brand-500" />
+      <AnimatePresence>
+        {show && (
+          <motion.button
+            type="button"
+            aria-label="Back to top"
+            initial={{ opacity: 0, y: 14, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.9 }}
+            transition={{ duration: 0.22 }}
+            onClick={toTop}
+            className="fixed bottom-6 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-brand-700 shadow-pop transition-colors hover:bg-brand-50 sm:right-8"
+          >
+            <ArrowUp size={18} />
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const { user } = useAuth();
   const publicMenuRef = useRef<HTMLElement>(null);
   const publicMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  useScrollReveal();
   useEffect(() => {
     if (!open) return;
     const menu = publicMenuRef.current;
@@ -111,6 +153,8 @@ export function PublicLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
+      <a href="#main-content" className="sr-only z-50 rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-800 shadow-pop focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to main content</a>
+      <ScrollAids />
       <header className="sticky top-0 z-40 border-b border-line/80 bg-white/90 shadow-[0_3px_18px_rgba(18,60,53,.045)] backdrop-blur-2xl">
         <div className="cs-container flex h-[76px] items-center justify-between gap-4">
           <Brand />
@@ -148,8 +192,10 @@ export function PublicLayout() {
             {open ? <X size={21} /> : <Menu size={21} />}
           </button>
         </div>
-        {open && (
-          <nav ref={publicMenuRef} id="public-mobile-navigation" className="border-t border-line bg-white px-5 py-4 shadow-panel lg:hidden" aria-label="Mobile navigation">
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div key="mobile-menu" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.24, ease: "easeOut" }} className="overflow-hidden lg:hidden">
+              <nav ref={publicMenuRef} id="public-mobile-navigation" className="border-t border-line bg-white px-5 py-4 shadow-panel lg:hidden" aria-label="Mobile navigation">
             <div className="grid gap-1">
               {publicNav.map((item) => (
                 <NavLink
@@ -167,10 +213,14 @@ export function PublicLayout() {
               </Link>
             </div>
           </nav>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
-      <main className="flex-1">
-        <Outlet />
+      <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
+        <motion.div key={location.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: "easeOut" }}>
+          <Outlet />
+        </motion.div>
       </main>
       <footer className="border-t border-line bg-canvas">
         <div className="cs-container grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-4">
@@ -517,7 +567,7 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
           <aside
             ref={mobileDrawerRef}
             id="workspace-mobile-navigation"
-            className="h-full w-72 bg-[#123c35] shadow-2xl"
+            className="h-full w-[min(18rem,calc(100vw-2rem))] bg-[#123c35] shadow-2xl"
             aria-label={`${title} mobile navigation`}
             onMouseDown={(event) => event.stopPropagation()}
           >
@@ -526,8 +576,8 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-line/80 bg-white/90 px-5 backdrop-blur-xl sm:px-7">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line/80 bg-white/90 px-3 backdrop-blur-xl sm:gap-3 sm:px-7">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               ref={mobileDrawerTriggerRef}
@@ -535,18 +585,18 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
               aria-expanded={open}
               aria-controls="workspace-mobile-navigation"
               onClick={() => setOpen(true)}
-              className="text-ink lg:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink transition hover:bg-brand-50 lg:hidden"
             >
               <Menu size={22} />
             </button>
-            <span className="text-sm font-semibold">{title}</span>
+            <span className="truncate text-sm font-semibold">{title}</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
             <NotificationBell hrefFor={hrefFor} />
-            <Link to="/" className="text-xs text-brand-600">Website</Link>
+            <Link to="/" className="whitespace-nowrap text-[11px] text-brand-600 sm:text-xs">Website</Link>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1320px] px-5 py-7 sm:px-8 sm:py-9">
+        <main className="mx-auto w-full max-w-[1320px] min-w-0 px-4 py-6 sm:px-8 sm:py-9">
           <Outlet />
         </main>
       </div>

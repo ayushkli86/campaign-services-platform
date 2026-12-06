@@ -1,31 +1,68 @@
 import { Link } from "react-router-dom";
-import { PageHeader } from "../components/ui";
+import { ArrowRight, Mail } from "lucide-react";
 import { useApiQuery } from "../lib/query";
 import type { PublicSettings } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
+import { usePageMeta } from "../lib/pageMeta";
+import { PageHero } from "../components/PublicSections";
 
-function LegalPage({ title, eyebrow, sections }: { title: string; eyebrow: string; sections: Array<{ heading: string; body: string }> }) {
+type LegalSection = { heading: string; body: string };
+
+function LegalPage({ title, eyebrow, intro, sections }: { title: string; eyebrow: string; intro: string; sections: LegalSection[] }) {
+  usePageMeta(title, intro);
   const settings = useApiQuery<PublicSettings>(["public", "settings"], "/public/settings");
   return (
-    <div className="cs-container py-14">
-      <PageHeader eyebrow={eyebrow} title={title} />
-      <QueryPanel query={settings}>
-        {(data) => (
-          <div className="mx-auto max-w-3xl">
-            <div className="cs-panel divide-y divide-line p-7">
-              {sections.map((section) => (
-                <section key={section.heading} className="py-5 first:pt-0 last:pb-0">
-                  <h2 className="font-display font-bold">{section.heading}</h2>
-                  <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-muted">{section.body}</p>
+    <div className="overflow-hidden bg-white text-ink">
+      <PageHero eyebrow={eyebrow} title={title} description={intro} />
+
+      <section className="cs-container py-16 sm:py-24">
+        <div className="grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-16">
+          <nav aria-label="On this page" className="hidden lg:block">
+            <div className="sticky top-28">
+              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-muted">On this page</p>
+              <ol className="mt-4 space-y-1 border-l border-line">
+                {sections.map((section, index) => (
+                  <li key={section.heading}>
+                    <a href={`#section-${index + 1}`} className="-ml-px block border-l-2 border-transparent py-1.5 pl-4 text-sm font-semibold text-muted transition hover:border-brand-500 hover:text-brand-700">{section.heading}</a>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </nav>
+
+          <div className="max-w-3xl">
+            <div data-stagger className="space-y-5">
+              {sections.map((section, index) => (
+                <section key={section.heading} id={`section-${index + 1}`} className="scroll-mt-28 rounded-[20px] border border-line bg-white p-6 shadow-[0_3px_14px_rgba(18,60,53,.04)] sm:p-8">
+                  <div className="flex items-start gap-4">
+                    <span className="font-display text-2xl font-black tracking-[-.05em] text-emerald-700/25">0{index + 1}</span>
+                    <div className="min-w-0">
+                      <h2 className="font-display text-xl font-bold tracking-tight text-[#183b30]">{section.heading}</h2>
+                      <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted sm:text-base sm:leading-8">{section.body}</p>
+                    </div>
+                  </div>
                 </section>
               ))}
             </div>
-            <p className="mt-5 text-sm text-muted">
-              Questions? Use the <Link className="font-semibold text-brand-600" to="/contact">contact form</Link>. Published business email: {data.business_email || "not published"}.
-            </p>
+
+            <QueryPanel query={settings}>
+              {(data) => (
+                <div className="mt-8 flex flex-col gap-4 rounded-[20px] bg-[#f3f7f4] p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+                  <div className="min-w-0">
+                    <p className="font-display text-lg font-bold text-[#183b30]">Questions?</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+                      <Mail size={15} className="shrink-0 text-brand-700" />
+                      <span>Published business email:</span>
+                      {data.business_email ? <a className="break-all font-semibold text-brand-700" href={`mailto:${data.business_email}`}>{data.business_email}</a> : <span className="font-semibold text-[#315348]">not published</span>}
+                    </p>
+                  </div>
+                  <Link to="/contact" className="cs-btn-primary min-h-12 shrink-0 px-5 text-sm">Use the contact form <ArrowRight size={16} /></Link>
+                </div>
+              )}
+            </QueryPanel>
           </div>
-        )}
-      </QueryPanel>
+        </div>
+      </section>
     </div>
   );
 }
@@ -35,6 +72,7 @@ export function PrivacyPolicy() {
     <LegalPage
       eyebrow="Legal"
       title="Privacy policy"
+      intro="How we handle the information you share through this platform."
       sections={[
         { heading: "Information we handle", body: "We store the account details, service requests, messages and files that you provide through this platform so we can deliver and support your work." },
         { heading: "How information is used", body: "Information is used to review requests, prepare quotations, manage projects, deliver files and keep an audit trail of administrative actions." },
@@ -50,6 +88,7 @@ export function Terms() {
     <LegalPage
       eyebrow="Legal"
       title="Terms and conditions"
+      intro="The basic terms for requesting and receiving work through this platform."
       sections={[
         { heading: "Requests and quotations", body: "Submitting a request does not create a confirmed order. Work begins after a quotation is issued and accepted in the portal." },
         { heading: "Client responsibilities", body: "Provide accurate requirements and source materials, and review deliverables in a reasonable time. You are responsible for the content you supply, including recipient lists for SMS campaigns." },

@@ -1,5 +1,6 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ToastProvider } from "./components/Toast";
 import { AdminLayout, ClientLayout, PublicLayout } from "./components/Layouts";
@@ -17,6 +18,7 @@ const Announcements = lazy(() => import("./public/Announcements"));
 const About = lazy(() => import("./public/About"));
 const Pricing = lazy(() => import("./public/Pricing"));
 const Contact = lazy(() => import("./public/Contact"));
+const NotFound = lazy(() => import("./public/NotFound"));
 const PrivacyPolicy = lazy(() => import("./public/Legal").then((m) => ({ default: m.PrivacyPolicy })));
 const Terms = lazy(() => import("./public/Legal").then((m) => ({ default: m.Terms })));
 const Login = lazy(() => import("./public/AuthPages").then((m) => ({ default: m.Login })));
@@ -132,6 +134,15 @@ function adminRoutes(base: string) {
   ];
 }
 
+/** Start each new page at the top; leave in-page #anchor links alone. */
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (!hash) window.scrollTo(0, 0);
+  }, [pathname, hash]);
+  return null;
+}
+
 function AppRoutes() {
   return (
     <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center text-sm text-muted" role="status">Loading page…</div>}>
@@ -152,6 +163,7 @@ function AppRoutes() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/terms-and-conditions" element={<Terms />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
 
       <Route
@@ -202,7 +214,6 @@ function AppRoutes() {
         {adminRoutes(HIDDEN_ADMIN_PATH)}
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>
   );
@@ -212,12 +223,15 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider>
-          <ToastProvider>
-            <RealtimeSync />
-            <AppRoutes />
-          </ToastProvider>
-        </AuthProvider>
+        <MotionConfig reducedMotion="user">
+          <AuthProvider>
+            <ToastProvider>
+              <RealtimeSync />
+              <ScrollToTop />
+              <AppRoutes />
+            </ToastProvider>
+          </AuthProvider>
+        </MotionConfig>
       </BrowserRouter>
     </QueryClientProvider>
   );

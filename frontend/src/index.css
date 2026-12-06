@@ -12,9 +12,13 @@
     font-synthesis: none;
     text-rendering: optimizeLegibility;
   }
-  html { scrollbar-width: thin; scrollbar-color: #cbd5d1 transparent; scroll-behavior: smooth; }
-  body { @apply m-0 min-h-screen bg-canvas text-ink antialiased; }
+  html { width: 100%; scrollbar-width: thin; scrollbar-color: #cbd5d1 transparent; scroll-behavior: smooth; }
+  body { @apply m-0 min-h-screen bg-canvas text-ink antialiased; width: 100%; min-width: 320px; overflow-x: clip; }
   *, *::before, *::after { box-sizing: border-box; }
+  #root { min-height: 100vh; min-height: 100dvh; width: 100%; min-width: 0; }
+  img, video, canvas, iframe { max-width: 100%; }
+  input, select, textarea, button { max-width: 100%; }
+  main, section, article, aside, header, footer, nav, form { min-width: 0; }
   a { @apply text-inherit no-underline; }
   button, input, select, textarea { font: inherit; }
   h1, h2, h3, h4 { font-family: theme("fontFamily.display"); letter-spacing: -0.03em; }
@@ -39,6 +43,14 @@
   .cs-card-link { @apply cs-panel block p-5 transition duration-200 motion-safe:hover:-translate-y-1 hover:border-brand-300 hover:shadow-panel-hover; }
   .cs-overdue { @apply font-semibold text-danger; }
   .cs-mobile-scroll-hint { @apply text-[11px] text-muted sm:hidden; }
+  .cs-table-wrap { @apply w-full max-w-full overflow-x-auto overscroll-x-contain; scrollbar-width: thin; }
+}
+
+/* Shared responsive guardrails for public pages and both workspace portals. */
+@media (max-width: 639px) {
+  .cs-container { padding-inline: 1rem; }
+  .cs-panel { border-radius: 1rem; }
+  .cs-table-wrap { margin-inline: -0.25rem; width: calc(100% + 0.5rem); }
 }
 
 @keyframes cs-float-in {
@@ -80,4 +92,57 @@
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---------- Public-site motion ---------- */
+@keyframes cs-rise {
+  from { opacity: 0; translate: 0 22px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes cs-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes cs-float-y {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+@keyframes cs-shimmer {
+  100% { transform: translateX(100%); }
+}
+@keyframes cs-pop {
+  0% { opacity: 0; scale: .5; }
+  60% { opacity: 1; scale: 1.08; }
+  100% { opacity: 1; scale: 1; }
+}
+
+/* Skeleton placeholders (visible even with reduced motion; only the shimmer is gated) */
+.cs-skeleton { position: relative; overflow: hidden; background: #e8efeb; }
+.cs-skeleton-dark { position: relative; overflow: hidden; background: rgba(255,255,255,.08); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Elements tagged data-reveal / data-stagger start hidden and animate in when scrolled into view.
+     `translate` (not `transform`) is used so hover lifts on the same elements keep working. */
+  [data-reveal]:not(.is-visible),
+  [data-stagger]:not(.is-visible) > * { opacity: 0; }
+  [data-reveal].is-visible { animation: cs-rise .7s cubic-bezier(.2,.7,.2,1) backwards; }
+  [data-stagger].is-visible > * {
+    animation: cs-rise .7s cubic-bezier(.2,.7,.2,1) backwards;
+    animation-delay: calc(var(--i, 0) * 80ms);
+  }
+
+  /* Lazy images fade in once they have loaded instead of popping in. */
+  .cs-reveal-on img[loading="lazy"]:not(.is-loaded) { opacity: 0; }
+  .cs-reveal-on img[loading="lazy"].is-loaded { animation: cs-fade .6s ease backwards; }
+
+  .cs-float { animation: cs-float-y 7s ease-in-out infinite; }
+  .cs-float-slow { animation: cs-float-y 9s ease-in-out -3s infinite; }
+  .cs-pop { animation: cs-pop .55s cubic-bezier(.2,.9,.3,1.2) both; }
+
+  .cs-skeleton::after, .cs-skeleton-dark::after {
+    content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+    animation: cs-shimmer 1.5s infinite;
+  }
+  .cs-skeleton-dark::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.1), transparent); }
 }

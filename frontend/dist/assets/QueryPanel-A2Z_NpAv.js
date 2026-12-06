@@ -1,1 +1,0 @@
-import{j as r,Z as i,_ as o}from"./index-Dniy-o1x.js";function x({query:t,children:a,empty:n,loadingMessage:s}){if(t.isPending)return r.jsx(i,{message:s});if(t.isError)return r.jsx(o,{error:t.error,onRetry:()=>void t.refetch()});const e=t.data;return n&&Array.isArray(e)&&e.length===0?r.jsx(r.Fragment,{children:n}):r.jsx(r.Fragment,{children:a(e)})}export{x as Q};
