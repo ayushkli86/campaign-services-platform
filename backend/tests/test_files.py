@@ -325,3 +325,39 @@ def test_staff_file_access_is_limited_to_assigned_requests(client):
     )
     assert signed.status_code == 200
     assert client.get(signed.json()["url"], headers=auth(staff_token)).content == b"private-draft"
+
+
+def test_staff_upload_only_notifies_client_after_approval(client):
+    email, password = register(client, "upload-notify-late")
+    token = login(client, email, password)
+    request_id = _request(client, token)
+    admin_email, admin_password = make_user("admin")[1:]
+    admin_token = login(client, admin_email, admin_password)
+
+    def client_notifications():
+        listed = client.get("/api/v1/client/notifications", headers=auth(token))
+        assert listed.status_code == 200, listed.text
+        return listed.json()
+
+    assert client_notifications() == []
+
+    # A draft is never visible to the client, and an unapproved deliverable is
+    # filtered out of both client file lists — neither may raise a notification.
+    for kind, name in (("draft", "private-draft.pdf"), ("deliverable", "final.pdf")):
+        uploaded = client.post(
+            f"/api/v1/admin/files?request_id={request_id}&kind={kind}",
+            headers=auth(admin_token),
+            files={"upload": (name, b"payload", "application/pdf")},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        assert client.get("/api/v1/client/files", headers=auth(token)).json() == []
+        assert client.get("/api/v1/client/deliverables", headers=auth(token)).json() == []
+        assert client_notifications() == []
+
+    deliverable_id = uploaded.json()["id"]
+    approved = client.post(f"/api/v1/admin/files/{deliverable_id}/approve", headers=auth(admin_token))
+    assert approved.status_code == 200, approved.text
+
+    notices = client_notifications()
+    assert [n["title"] for n in notices] == ["Deliverable ready to download"]
+    assert notices[0]["kind"] == "deliverable" and notices[0]["request_id"] == request_id

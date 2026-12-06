@@ -151,7 +151,9 @@ export function AdminProjectDetail() {
     {
       invalidate: [["admin", "files", id], ["client", "deliverables"]],
       onSuccess: () => {
-        toast.push("File uploaded.");
+        toast.push(kind === "deliverable"
+          ? "Deliverable uploaded. Approve it in the file list to share it with the client."
+          : "Draft uploaded. Only your team can see it until it is approved as a deliverable.");
         setUpload(null);
         setUploadInputKey((key) => key + 1);
       },

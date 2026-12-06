@@ -181,15 +181,10 @@ async def staff_upload(request_id: int, kind: str = Query(pattern="^(draft|deliv
         raise HTTPException(409, "A request in a final stage cannot receive new files")
     a = await _save(db, upload, req.id, user, kind)
     try:
-        if kind == "deliverable":
-            notify(db, req.client_id, "New file ready to download",
-                   f"{a.original_name} was added to {req.public_id}. Open the project to download it.",
-                   kind="deliverable", request_id=req.id)
-        else:
-            notify(db, req.client_id, "New file shared",
-                   f"{a.original_name} was added to {req.public_id}",
-                   kind="file", request_id=req.id)
-        publish(db, req, "file.ready", user, audiences=("client", "admin"),
+        # Drafts and unapproved deliverables are invisible to the client, so
+        # announcing the upload on the client channel points at a file it
+        # cannot open. approve_file() notifies the client once it is visible.
+        publish(db, req, "file.ready", user, audiences=("admin",),
                 extra={"filename": a.original_name, "file_kind": kind})
         record(db, user, "file_uploaded", "attachment", a.id, "", kind)
         _commit_upload(db, a)
