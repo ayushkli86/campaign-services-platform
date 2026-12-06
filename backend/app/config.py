@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_ssl: bool = False
     smtp_timeout: int = 8
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@example.com"
 
     @model_validator(mode="after")
     def validate_production_settings(self):
@@ -48,6 +51,8 @@ class Settings(BaseSettings):
             return self
 
         problems = []
+        if bool(self.vapid_public_key.strip()) != bool(self.vapid_private_key.strip()):
+            problems.append("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be configured together")
         if self.smtp_host:
             if not self.smtp_from:
                 problems.append("SMTP_FROM is required when SMTP_HOST is configured")

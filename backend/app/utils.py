@@ -76,9 +76,42 @@ def get_or_create_profile(db, user):
     return profile
 
 
-def notify(db, user_id: int, title: str, body: str, kind: str = "info", request_id: int | None = None):
-    from app.models import Notification
-    db.add(Notification(user_id=user_id, title=title, body=body, kind=kind, request_id=request_id))
+def notify(db, user_id: int, title: str, body: str, kind: str = "info", request_id: int | None = None, event_id: str | None = None):
+    import uuid
+    from app.models import Notification, NotificationPreference
+    event_id = event_id or uuid.uuid4().hex
+    preference = db.query(NotificationPreference).filter(
+        NotificationPreference.user_id == user_id
+    ).first()
+    category = notification_category(kind)
+    categories = preference.categories if preference and isinstance(preference.categories, dict) else {}
+    category_enabled = categories.get(category, category != "marketing")
+    if preference is None or (preference.in_app_enabled and category_enabled):
+        db.add(Notification(user_id=user_id, title=title, body=body, kind=kind, request_id=request_id))
+    # External channel jobs share the business transaction. The dispatcher
+    # performs provider I/O later; the in-app inbox remains canonical.
+    from app.push import stage_push
+    from app.email_delivery import stage_notification_email
+    stage_push(db, user_id, title, body, request_id, kind=kind, event_id=event_id)
+    stage_notification_email(db, user_id, request_id, kind=kind, event_id=event_id)
+
+
+def notification_category(kind: str) -> str:
+    if kind in {"request", "status", "plan", "completed", "revision"}:
+        return "requests"
+    if kind == "message":
+        return "messages"
+    if kind in {"file", "deliverable"}:
+        return "files"
+    if kind in {"quotation", "invoice", "payment", "refund"}:
+        return "billing"
+    if kind == "sms":
+        return "campaigns"
+    if kind in {"contact", "operations"}:
+        return "operations"
+    if kind == "marketing":
+        return "marketing"
+    return "announcements"
 
 
 def window_bounds(period: str, start: str | None, end: str | None):

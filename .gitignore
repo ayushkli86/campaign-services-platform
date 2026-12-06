@@ -13,3 +13,8 @@ uploads/
 
 # Generated cPanel release archives and checksums
 /artifacts/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/

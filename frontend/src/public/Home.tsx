@@ -307,8 +307,8 @@ export default function Home() {
 
       {/* CTA */}
       <section className="relative isolate overflow-hidden bg-[#0d2924] text-white">
-        <img src="/images/photo-1521737711867-e3b97375f902.jpg" alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-[.16]" />
-        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0d2924] via-[#0d2924]/95 to-[#0d2924]/75" />
+        <img src="/images/notification-workflow-hero.svg" alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-[.52]" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0d2924]/90 via-[#0d2924]/70 to-[#0d2924]/55" />
         <div className="cs-container flex flex-col items-start justify-between gap-8 py-16 sm:flex-row sm:items-center sm:py-20"><div className="max-w-2xl"><p className="text-[10px] font-extrabold uppercase tracking-[.22em] text-emerald-300">Your next step</p><h2 className="mt-4 font-display text-4xl font-extrabold leading-tight tracking-[-.06em] sm:text-5xl">Have something worth making?</h2><p className="mt-4 max-w-xl text-sm leading-7 text-emerald-50/70">Tell us what you are working towards. We’ll help shape the brief, agree the scope and get the right work moving.</p></div><div className="flex flex-wrap gap-3"><Link to="/services" className="cs-btn min-h-12 bg-emerald-300 px-6 text-sm font-bold text-[#092a23] hover:bg-emerald-200">Explore services <ArrowUpRight size={16} /></Link><Link to="/contact" className="cs-btn min-h-12 border border-white/25 bg-white/[.06] px-6 text-sm text-white hover:bg-white/10">Contact us</Link></div></div>
       </section>
     </div>

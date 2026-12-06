@@ -194,7 +194,7 @@ def test_upload_rolls_back_database_and_disk_when_notification_fails(client, mon
     def fail_notification(*args, **kwargs):
         raise RuntimeError("simulated notification failure")
 
-    monkeypatch.setattr("app.api.files.notify", fail_notification)
+    monkeypatch.setattr("app.api.files.publish", fail_notification)
     try:
         response = client.post(
             f"/api/v1/client/files?request_id={request_id}",

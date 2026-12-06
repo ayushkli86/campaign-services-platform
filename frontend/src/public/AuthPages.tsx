@@ -3,68 +3,233 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { motion } from "motion/react";
-import { ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, ShieldCheck, Sparkles, LoaderCircle } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowRight, Eye, EyeOff, FileText, FolderKanban, LockKeyhole, Mail, MessageSquare, Receipt, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useApiMutation } from "../lib/query";
 import { useToast } from "../components/Toast";
 import { usePageMeta } from "../lib/pageMeta";
-import { ConfirmDialog, Field, PageHeader } from "../components/ui";
+import { ConfirmDialog, Field } from "../components/ui";
+import { Button, Input } from "../components/ui-lib";
 
 function AuthCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#f7f8f5] lg:grid lg:min-h-[100svh] lg:grid-cols-[1.12fr_.88fr]">
-      <aside className="relative isolate flex min-h-[340px] flex-col overflow-hidden bg-[#082d25] px-6 pb-8 pt-7 text-white sm:px-10 sm:pb-10 lg:min-h-screen lg:px-14 lg:py-10 xl:px-[7vw]">
-        <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_76%_22%,rgba(45,190,130,.27),transparent_34%),radial-gradient(ellipse_at_10%_90%,rgba(16,130,91,.22),transparent_38%),linear-gradient(145deg,#0b392e_0%,#06251f_72%,#041c18_100%)]" />
-        <div aria-hidden className="absolute -right-36 top-24 -z-10 h-[34rem] w-[34rem] rounded-full border border-emerald-100/10" />
-        <div aria-hidden className="absolute -right-20 top-40 -z-10 h-[25rem] w-[25rem] rounded-full border border-emerald-100/10" />
-        <div aria-hidden className="absolute -bottom-40 left-1/4 -z-10 h-[28rem] w-[28rem] rounded-full bg-emerald-400/10 blur-[100px]" />
+    <div className="relative min-h-[100svh] overflow-hidden bg-[#f6f7f4] md:grid md:min-h-[100svh] md:grid-cols-[1.04fr_0.96fr]">
+      {/* Left brand panel */}
+      <aside className="relative isolate flex min-h-[250px] flex-col overflow-hidden bg-[#0a2f28] px-6 pb-4 pt-5 text-white sm:px-10 sm:pb-8 md:min-h-[100svh] md:px-7 md:py-8 lg:px-12 lg:py-10 xl:px-[5.5vw]">
+        {/* Background image + gradients */}
+        <div aria-hidden className="absolute inset-0 -z-20">
+          <img
+            src="/tech-hero.jpg"
+            alt=""
+            className="h-full w-full object-cover opacity-[0.22]"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(155deg,rgba(8,45,38,.92)_0%,rgba(6,37,31,.88)_48%,rgba(4,28,24,.94)_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_78%_16%,rgba(52,211,153,.28),transparent_38%),radial-gradient(ellipse_at_12%_90%,rgba(16,130,91,.22),transparent_42%)]" />
+        </div>
 
-        <Link to="/" className="relative z-10 flex w-fit items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
-          <img src="/brand-mark.svg" alt="Communication Portal" className="h-11 w-11 rounded-xl ring-1 ring-white/20" />
-          <span className="font-display text-[15px] font-extrabold tracking-tight">Communication<span className="text-emerald-300">Portal</span><span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[.22em] text-emerald-100/55">Campaign operations platform</span></span>
+        {/* Soft floating orbs */}
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute -right-24 top-20 -z-10 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl"
+          animate={reduceMotion ? undefined : { y: [0, 18, 0], opacity: [0.35, 0.55, 0.35] }}
+          transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute -left-16 bottom-24 -z-10 h-56 w-56 rounded-full bg-lime-300/10 blur-3xl"
+          animate={reduceMotion ? undefined : { y: [0, -14, 0], opacity: [0.25, 0.45, 0.25] }}
+          transition={{ duration: 11, repeat: Infinity, ease: "easeInOut", delay: 1 }}
+        />
+
+        {/* Brand mark with subtle pulse ring */}
+        <Link
+          to="/"
+          className="relative z-10 flex w-fit items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+        >
+          <span className="relative">
+            <motion.span
+              aria-hidden
+              className="absolute -inset-1 rounded-[1.05rem] bg-emerald-300/25"
+              animate={reduceMotion ? undefined : { scale: [1, 1.08, 1], opacity: [0.35, 0.15, 0.35] }}
+              transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+            />
+            <motion.img
+              src="/brand-mark.svg"
+              alt=""
+              aria-hidden
+              className="relative h-11 w-11 rounded-xl ring-1 ring-white/25 shadow-[0_8px_24px_rgba(0,0,0,.25)]"
+              initial={reduceMotion ? false : { rotate: -8, scale: 0.9, opacity: 0 }}
+              animate={reduceMotion ? undefined : { rotate: 0, scale: 1, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 260, damping: 18 }}
+              whileHover={reduceMotion ? undefined : { rotate: -6, scale: 1.05 }}
+            />
+          </span>
+          <span className="font-display text-[15px] font-extrabold tracking-tight">
+            Communication<span className="text-emerald-300">Portal</span>
+            <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[.2em] text-emerald-100/55">
+              Campaign operations platform
+            </span>
+          </span>
         </Link>
 
-        <div className="relative z-10 my-auto max-w-[650px] py-10 lg:py-16">
-          <motion.div initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .65, ease: [0.22, 1, .36, 1] }}>
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-200/20 bg-emerald-200/[.08] px-3.5 py-2 text-[10px] font-bold uppercase tracking-[.2em] text-emerald-100"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_12px_#6ee7b7]" /> One workspace. Every campaign.</div>
-            <h2 className="max-w-[620px] font-display text-[clamp(2.8rem,5.3vw,5.3rem)] font-extrabold leading-[.98] tracking-[-.065em]">Big ideas deserve <span className="text-emerald-300">better execution.</span></h2>
-            <p className="mt-6 max-w-[440px] text-sm leading-7 text-emerald-50/70 sm:text-base">Bring your campaign services, creative requests and project updates together. Your team stays aligned, and your work keeps moving.</p>
+        <div className="relative z-10 my-0 max-w-[580px] py-5 md:my-auto md:py-8 lg:py-12">
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-200/20 bg-emerald-200/[.1] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.18em] text-emerald-100 backdrop-blur-sm">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className={`absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-60 ${reduceMotion ? "" : "animate-ping"}`} />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
+              </span>
+              One place for every request
+            </div>
+            <h2 className="max-w-[520px] font-display text-[clamp(2rem,4.2vw,4rem)] font-extrabold leading-[1.02] tracking-[-.06em] sm:text-[clamp(2.25rem,4.2vw,4rem)]">
+              Sign in. See status.
+              <span className="block text-emerald-300">Get work done.</span>
+            </h2>
+            <p className="mt-3 hidden max-w-[400px] text-sm leading-6 text-emerald-50/75 sm:mt-5 sm:block sm:leading-7 sm:text-[15px]">
+              Track requests, review quotations, and collect deliverables without chasing updates across chats and email.
+            </p>
           </motion.div>
 
-          <motion.div initial={{ opacity: 0, y: 30, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .75, delay: .2, ease: [0.22, 1, .36, 1] }} className="relative mt-9 max-w-[570px] rounded-[22px] border border-white/15 bg-white/[.09] p-4 shadow-[0_30px_90px_rgba(0,0,0,.28)] backdrop-blur-xl sm:mt-12 sm:p-5">
-            <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div><p className="text-[10px] font-semibold uppercase tracking-[.17em] text-emerald-100/55">Workspace preview</p><p className="mt-1 text-sm font-bold text-white">Campaign overview</p></div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-300/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Live workspace</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2.5 py-4 sm:gap-3">
-              {[{n:"01",l:"Campaigns"},{n:"08",l:"In progress"},{n:"24/7",l:"Visibility"}].map((item) => <div key={item.l} className="rounded-xl border border-white/10 bg-black/10 px-3 py-3"><p className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">{item.n}</p><p className="mt-1 text-[9px] font-medium text-emerald-100/55 sm:text-[10px]">{item.l}</p></div>)}
-            </div>
-            <div className="space-y-3 rounded-xl border border-white/10 bg-[#06251f]/60 p-3.5">
-              <div className="flex items-center justify-between"><span className="text-[11px] font-semibold text-white/90">Current project</span><span className="text-[9px] font-semibold text-emerald-300">IN PROGRESS</span></div>
-              <div className="flex items-center gap-3"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-300/15 text-emerald-200"><Sparkles size={16}/></div><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-white">Public awareness campaign</p><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full w-[72%] rounded-full bg-gradient-to-r from-emerald-400 to-lime-300" /></div></div><span className="text-[10px] font-bold text-emerald-200">72%</span></div>
-            </div>
-            <div className="pointer-events-none absolute -right-5 -top-5 hidden h-16 w-16 rounded-2xl border border-emerald-200/20 bg-emerald-300/10 backdrop-blur-md sm:block" />
+          {/* Benefit cards with icons */}
+          <motion.ul
+            initial={reduceMotion ? false : "hidden"}
+            animate={reduceMotion ? undefined : "visible"}
+            variants={{
+              hidden: {},
+              visible: { transition: { staggerChildren: 0.1, delayChildren: 0.18 } },
+            }}
+            className="mt-5 hidden gap-2 sm:mt-8 sm:grid sm:gap-2.5 md:mt-7 lg:mt-10"
+          >
+            {[
+              { icon: FolderKanban, title: "Live project status", body: "Know what is in progress, waiting on you, or ready to review." },
+              { icon: FileText, title: "Quotations & invoices", body: "Accept quotes and settle invoices from the same workspace." },
+              { icon: MessageSquare, title: "Messages in context", body: "Discuss each request without losing the thread." },
+              { icon: ShieldCheck, title: "Secure client access", body: "Your files and messages stay private to your account." },
+            ].map(({ icon: Icon, title: itemTitle, body }) => (
+              <motion.li
+                key={itemTitle}
+                variants={{
+                  hidden: { opacity: 0, x: -14 },
+                  visible: { opacity: 1, x: 0, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } },
+                }}
+                className="flex gap-3 rounded-2xl border border-white/10 bg-white/[.07] px-3.5 py-2.5 backdrop-blur-md transition hover:border-emerald-200/25 hover:bg-white/[.1] sm:gap-3.5 sm:px-4 sm:py-3 [&:nth-child(n+3)]:hidden sm:[&:nth-child(n+3)]:flex"
+              >
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-300/15 text-emerald-200 ring-1 ring-emerald-200/15">
+                  <Icon size={16} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-white">{itemTitle}</span>
+                  <span className="mt-0.5 block text-xs leading-5 text-emerald-50/60">{body}</span>
+                </span>
+              </motion.li>
+            ))}
+          </motion.ul>
+
+          {/* Mini image strip */}
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.45 }}
+            className="mt-8 hidden gap-2.5 lg:flex"
+          >
+            {[
+              "/images/photo-1561070791-2526d30994b5.jpg",
+              "/images/photo-1574717024653-61fd2cf4d44d.jpg",
+              "/images/photo-1521737711867-e3b97375f902.jpg",
+              "/images/photo-1552664730-d307ca884978.jpg",
+            ].map((src, index) => (
+              <motion.div
+                key={src}
+                className="relative h-16 flex-1 overflow-hidden rounded-xl border border-white/15 shadow-[0_10px_30px_rgba(0,0,0,.25)]"
+                whileHover={reduceMotion ? undefined : { y: -4, scale: 1.03 }}
+                transition={{ type: "spring", stiffness: 320, damping: 20 }}
+                style={{ rotate: index % 2 === 0 ? -1.5 : 1.5 }}
+              >
+                <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#06251f]/55 to-transparent" />
+              </motion.div>
+            ))}
           </motion.div>
         </div>
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-[10px] font-medium tracking-wide text-emerald-50/50"><span>BUILT FOR CAMPAIGNS THAT MATTER</span><span className="inline-flex items-center gap-2"><ShieldCheck size={13} className="text-emerald-300"/> Secure client workspace</span></div>
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3 text-[9px] font-medium tracking-wide text-emerald-50/55 sm:pt-5 sm:text-[10px]">
+          <span className="inline-flex items-center gap-2">
+            <Sparkles size={12} className="text-emerald-300" />
+            BUILT FOR CAMPAIGNS THAT MATTER
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <LockKeyhole size={12} className="text-emerald-300" /> Encrypted access
+          </span>
+        </div>
       </aside>
 
-      <section className="relative flex min-h-[560px] items-center justify-center px-6 py-12 sm:px-12 lg:min-h-screen lg:px-12 xl:px-[6vw]">
-        <div aria-hidden className="pointer-events-none absolute right-0 top-0 h-80 w-80 rounded-full bg-emerald-100/50 blur-[90px]" />
-        <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .6, delay: .12 }} className="relative w-full max-w-[410px]">
-          <Link to="/" className="mb-12 inline-flex items-center gap-2 text-xs font-semibold text-[#66736d] transition hover:text-[#087451] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"><ArrowRight size={14} className="rotate-180" /> Back to website</Link>
-          <div className="mb-8">
-            <p className="mb-3 text-[10px] font-extrabold uppercase tracking-[.22em] text-[#16835e]">YOUR CAMPAIGN WORKSPACE</p>
-            <h1 className="font-display text-[2.65rem] font-extrabold leading-[1.04] tracking-[-.06em] text-[#142f27]">{title}</h1>
+      {/* Right form panel */}
+      <section className="relative flex min-h-[520px] items-center justify-center px-4 py-8 sm:px-8 sm:py-10 md:min-h-[100svh] md:px-7 md:py-12 lg:px-10 xl:px-[4.5vw]">
+        <div aria-hidden className="pointer-events-none absolute right-0 top-0 h-72 w-72 rounded-full bg-emerald-100/45 blur-[80px]" />
+        <div aria-hidden className="pointer-events-none absolute bottom-10 left-8 h-48 w-48 rounded-full bg-lime-100/30 blur-[70px]" />
+
+        {/* Decorative floating icons */}
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute right-10 top-24 hidden h-12 w-12 items-center justify-center rounded-2xl border border-emerald-200/60 bg-white/80 text-brand-600 shadow-sm lg:flex"
+          animate={reduceMotion ? undefined : { y: [0, -8, 0] }}
+          transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
+        >
+          <Receipt size={18} />
+        </motion.div>
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute bottom-28 left-8 hidden h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200/50 bg-white/75 text-brand-600 shadow-sm lg:flex"
+          animate={reduceMotion ? undefined : { y: [0, 10, 0] }}
+          transition={{ duration: 6.5, repeat: Infinity, ease: "easeInOut", delay: 0.8 }}
+        >
+          <FolderKanban size={17} />
+        </motion.div>
+
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.08 }}
+          className="relative w-full max-w-[520px] rounded-[1.75rem] border border-white/80 bg-white/85 p-5 shadow-[0_24px_80px_rgba(16,65,49,.10)] backdrop-blur-xl sm:p-7 lg:rounded-[2rem] lg:p-9"
+        >
+          <div className="mb-7 flex items-center justify-between gap-3 sm:mb-8">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-[#66736d] transition hover:text-[#087451] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            >
+              <ArrowRight size={14} className="rotate-180" /> Back to website
+            </Link>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50/90 px-3 py-1.5 text-[10px] font-bold text-emerald-800">
+              <ShieldCheck size={12} className="text-emerald-600" /> Secure access
+            </span>
+          </div>
+
+          <div className="mb-6 sm:mb-7">
+            <p className="mb-2.5 text-[10px] font-extrabold uppercase tracking-[.2em] text-[#16835e]">Account access</p>
+            <h1 className="font-display text-[2.25rem] font-extrabold leading-[1.05] tracking-[-.055em] text-[#142f27] sm:text-[2.65rem]">
+              {title}
+            </h1>
             <p className="mt-3 max-w-sm text-sm leading-6 text-[#78837d]">{description}</p>
           </div>
+
           {children}
-          <div className="mt-9 flex items-center justify-center gap-2 border-t border-[#e5ebe6] pt-5 text-[10px] font-medium tracking-wide text-[#8a958e]"><LockKeyhole size={12} className="text-[#16835e]" /> ENCRYPTED ACCESS <span className="text-[#c1cbc4]">·</span> YOUR DETAILS STAY PRIVATE</div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-[#e4ebe5] pt-5 text-center text-[9px] font-semibold tracking-[.08em] text-[#8a958e] sm:text-[10px]">
+            <LockKeyhole size={12} className="text-[#16835e]" />
+            ENCRYPTED ACCESS
+            <span className="text-[#c1cbc4]">·</span>
+            YOUR DETAILS STAY PRIVATE
+          </div>
         </motion.div>
       </section>
-    </main>
+    </div>
   );
 }
 
@@ -78,6 +243,7 @@ export function Login() {
   const location = useLocation();
   const toast = useToast();
   const [showPassword, setShowPassword] = useState(false);
+  const reduceMotion = useReducedMotion();
   const form = useForm<z.input<typeof loginSchema>, unknown, z.output<typeof loginSchema>>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
   const mutation = useApiMutation<AuthUserResult, LoginValues>(
     (values) => login(values.email, values.password),
@@ -91,7 +257,7 @@ export function Login() {
     },
   );
   return (
-    <AuthCard title="Welcome back" description="Sign in to access your client portal or operations workspace.">
+    <AuthCard title="Welcome back" description="Use your work email to open the client portal or operations workspace.">
       {!ready ? (
         <div role="status" aria-label="Preparing sign-in form" className="mt-7 space-y-5">
           <span className="sr-only">Checking your session…</span>
@@ -101,38 +267,73 @@ export function Login() {
         </div>
       ) : (
         <motion.form
-          initial="hidden"
-          animate="visible"
+          initial={reduceMotion ? false : "hidden"}
+          animate={reduceMotion ? undefined : "visible"}
           variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.08, delayChildren: 0.08 } } }}
           className="mt-7 space-y-5"
           onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
         >
-          <motion.div variants={{ hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0 } }}>
+          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0 } }}>
             <Field label="Email address" error={form.formState.errors.email?.message}>
-              <input className="cs-input min-h-12" type="email" autoComplete="email" placeholder="you@company.com" aria-invalid={!!form.formState.errors.email} {...form.register("email")} />
+              <Input
+                type="email"
+                autoComplete="email"
+                placeholder="you@company.com"
+                aria-invalid={!!form.formState.errors.email}
+                startIcon={<Mail size={16} aria-hidden />}
+                className="min-h-[56px] rounded-2xl border-[#dce9e1] bg-[#f7fbf8] text-[15px] shadow-[0_2px_8px_rgba(16,65,49,.035)] focus-visible:border-emerald-500 focus-visible:ring-4 focus-visible:ring-emerald-500/10"
+                {...form.register("email")}
+              />
             </Field>
           </motion.div>
-          <motion.div variants={{ hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0 } }}>
+          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0 } }}>
             <Field label="Password" error={form.formState.errors.password?.message}>
-              <div className="relative">
-                <input className="cs-input min-h-12 pr-12" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" aria-invalid={!!form.formState.errors.password} {...form.register("password")} />
-                <button type="button" className="absolute inset-y-0 right-2 flex w-9 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </div>
+              <Input
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                aria-invalid={!!form.formState.errors.password}
+                startIcon={<LockKeyhole size={16} aria-hidden />}
+                className="min-h-[56px] rounded-2xl border-[#dce9e1] bg-[#f7fbf8] text-[15px] shadow-[0_2px_8px_rgba(16,65,49,.035)] focus-visible:border-emerald-500 focus-visible:ring-4 focus-visible:ring-emerald-500/10"
+                endIcon={
+                  <button
+                    type="button"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((value) => !value)}
+                  >
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                }
+                {...form.register("password")}
+              />
             </Field>
           </motion.div>
-          <motion.div variants={{ hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }} className="flex justify-end -mt-1">
-            <Link to="/reset-password" className="text-xs font-semibold text-brand-700 transition-colors hover:text-brand-900">Forgot password?</Link>
+          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }} className="-mt-1 flex justify-end">
+            <Link to="/reset-password" className="text-xs font-semibold text-brand-700 transition-colors hover:text-brand-900">
+              Forgot password?
+            </Link>
           </motion.div>
-          <motion.div variants={{ hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
-            <button className="cs-btn-primary group min-h-12 w-full justify-center rounded-xl text-sm disabled:translate-y-0" type="submit" aria-label="Sign in" disabled={mutation.isPending}>
-              {mutation.isPending ? <><LoaderCircle size={17} className="animate-spin" aria-hidden="true" /> Signing in…</> : <>Sign in securely <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
-            </button>
+          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="xl"
+              loading={mutation.isPending}
+              className="group min-h-[56px] rounded-2xl bg-[#087451] text-[15px] shadow-[0_12px_28px_rgba(8,116,81,.20)] hover:bg-[#066447] hover:shadow-[0_16px_34px_rgba(8,116,81,.24)]"
+            >
+              {mutation.isPending ? "Signing in…" : (
+                <>
+                  Continue
+                  <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
+                </>
+              )}
+            </Button>
           </motion.div>
         </motion.form>
       )}
-      <p className="mt-6 text-center text-sm text-muted">New to Campaign Services? <Link className="font-bold text-brand-700 hover:underline" to="/register">Create an account</Link></p>
+      <p className="mt-7 text-center text-sm text-muted">New here? <Link className="font-bold text-brand-700 hover:underline" to="/register">Create a client account</Link></p>
     </AuthCard>
   );
 }
@@ -168,24 +369,21 @@ export function Register() {
   );
   return (
     <AuthCard title="Create your account" description="A dedicated place to request services, track projects and receive your finished work.">
-      <form className="mt-7 space-y-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+      <form className="mt-7 space-y-5" noValidate onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
         <Field label="Full name" error={form.formState.errors.name?.message}>
-          <input className="cs-input min-h-12" autoComplete="name" placeholder="Your name" {...form.register("name")} />
+          <Input autoComplete="name" placeholder="Your name" aria-invalid={!!form.formState.errors.name} startIcon={<UserRound size={16} aria-hidden />} {...form.register("name")} />
         </Field>
         <Field label="Email address" error={form.formState.errors.email?.message}>
-          <input className="cs-input min-h-12" type="email" autoComplete="email" placeholder="you@company.com" {...form.register("email")} />
+          <Input type="email" autoComplete="email" placeholder="you@company.com" aria-invalid={!!form.formState.errors.email} startIcon={<Mail size={16} aria-hidden />} {...form.register("email")} />
         </Field>
         <Field label="Password" error={form.formState.errors.password?.message} hint="At least 12 characters. Maximum 72 UTF-8 bytes.">
-          <div className="relative">
-            <input className="cs-input min-h-12 pr-12" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a strong password" {...form.register("password")} />
-            <button type="button" className="absolute inset-y-0 right-2 flex w-9 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)}>
+          <Input type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a strong password" aria-invalid={!!form.formState.errors.password} startIcon={<LockKeyhole size={16} aria-hidden />} endIcon={<button type="button" className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
               {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-            </button>
-          </div>
+            </button>} {...form.register("password")} />
         </Field>
-        <button className="cs-btn-primary min-h-12 w-full justify-center" type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Creating account…" : "Create account"} <ArrowRight size={16} />
-        </button>
+        <Button type="submit" variant="primary" size="xl" loading={mutation.isPending} className="shadow-[0_10px_28px_rgba(8,116,81,.18)]">
+          {mutation.isPending ? "Creating account…" : (<>Create account <ArrowRight size={16} /></>)}
+        </Button>
       </form>
       <p className="mt-5 text-center text-sm text-muted">Already have an account? <Link className="font-bold text-brand-700" to="/login">Sign in</Link></p>
     </AuthCard>
@@ -243,25 +441,24 @@ export function ResetPassword() {
   );
 
   return (
-    <div className="cs-container py-12">
-      <PageHeader eyebrow="Account" title="Reset your password" />
+    <>
       <AuthCard title={mode === "request" ? "Request a reset link" : "Choose a new password"} description={mode === "request" ? "If email delivery is configured and the account exists, a secure reset link will be sent to its registered address." : "Choose a new password for your account."}>
         {mode === "request" ? (
           <form className="mt-6 space-y-4" onSubmit={requestForm.handleSubmit(() => setConfirm(true))}>
             <Field label="Email" error={requestForm.formState.errors.email?.message}>
-              <input className="cs-input" type="email" {...requestForm.register("email")} />
+              <Input type="email" autoComplete="email" startIcon={<Mail size={16} aria-hidden />} aria-invalid={!!requestForm.formState.errors.email} {...requestForm.register("email")} />
             </Field>
-            <button className="cs-btn-primary w-full" type="submit">Request reset link</button>
+            <Button type="submit" variant="primary" size="xl">Request reset link</Button>
           </form>
         ) : (
           <form className="mt-6 space-y-4" onSubmit={resetForm.handleSubmit((values) => resetMutation.mutate(values))}>
             <Field label="Reset token" error={resetForm.formState.errors.token?.message}>
-              <input className="cs-input" {...resetForm.register("token")} />
+              <Input aria-invalid={!!resetForm.formState.errors.token} {...resetForm.register("token")} />
             </Field>
             <Field label="New password" error={resetForm.formState.errors.new_password?.message} hint="At least 12 characters.">
-              <input className="cs-input" type="password" autoComplete="new-password" {...resetForm.register("new_password")} />
+              <Input type="password" autoComplete="new-password" startIcon={<LockKeyhole size={16} aria-hidden />} aria-invalid={!!resetForm.formState.errors.new_password} {...resetForm.register("new_password")} />
             </Field>
-            <button className="cs-btn-primary w-full" type="submit" disabled={resetMutation.isPending}>Update password</button>
+            <Button type="submit" variant="primary" size="xl" loading={resetMutation.isPending}>Update password</Button>
           </form>
         )}
         <p className="mt-5 text-sm"><Link className="font-semibold text-brand-600" to="/login">Back to sign in</Link></p>
@@ -275,7 +472,7 @@ export function ResetPassword() {
           onConfirm={() => requestMutation.mutate(requestForm.getValues())}
         />
       </AuthCard>
-    </div>
+    </>
   );
 }
 
@@ -317,18 +514,17 @@ export function VerifyEmail() {
     },
   );
   return (
-    <div className="cs-container py-12">
-      <PageHeader eyebrow="Account" title="Verify your email" description="Open the verification link sent to your registered address, or paste its token below." />
+    <>
       <AuthCard title="Email verification" description="Use the secure verification link from your email. You can also paste the token below.">
         <form className="mt-6 space-y-4" onSubmit={form.handleSubmit((values) => verify.mutate(values))}>
           <Field label="Verification token" error={form.formState.errors.token?.message}>
-            <input className="cs-input" {...form.register("token")} />
+            <Input aria-invalid={!!form.formState.errors.token} {...form.register("token")} />
           </Field>
-          <button className="cs-btn-primary w-full" type="submit" disabled={verify.isPending}>Verify email</button>
+          <Button type="submit" variant="primary" size="xl" loading={verify.isPending}>Verify email</Button>
         </form>
-        <button className="cs-btn-secondary mt-4 w-full" type="button" disabled={request.isPending} onClick={() => setConfirm(true)}>
+        <Button variant="secondary" size="lg" className="mt-4 w-full" type="button" disabled={request.isPending} onClick={() => setConfirm(true)}>
           {request.isPending ? "Sending…" : "Request a new verification link"}
-        </button>
+        </Button>
         <ConfirmDialog
           open={confirm}
           title="Request a verification token?"
@@ -339,6 +535,6 @@ export function VerifyEmail() {
           onConfirm={() => request.mutate()}
         />
       </AuthCard>
-    </div>
+    </>
   );
 }

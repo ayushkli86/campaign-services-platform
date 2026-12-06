@@ -26,6 +26,8 @@ import type { AppNotification } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { PushNotificationSettings } from "../components/PushNotificationSettings";
+import { NotificationPreferences } from "../components/NotificationPreferences";
 
 const kindMeta: Record<string, { icon: LucideIcon; tone: string }> = {
   request: { icon: ClipboardList, tone: "bg-sky-50 text-sky-700 ring-sky-100" },
@@ -42,6 +44,8 @@ const kindMeta: Record<string, { icon: LucideIcon; tone: string }> = {
   payment: { icon: Wallet, tone: "bg-emerald-50 text-emerald-700 ring-emerald-100" },
   contact: { icon: Mail, tone: "bg-sky-50 text-sky-700 ring-sky-100" },
   info: { icon: Bell, tone: "bg-slate-100 text-slate-600 ring-slate-200" },
+  important: { icon: Bell, tone: "bg-amber-50 text-amber-700 ring-amber-200" },
+  urgent: { icon: Bell, tone: "bg-rose-50 text-rose-700 ring-rose-200" },
 };
 
 function kindFor(kind: string) {
@@ -97,6 +101,8 @@ export default function ClientNotifications() {
       />
 
       <section className="cs-panel overflow-hidden">
+        <PushNotificationSettings />
+        <NotificationPreferences />
         <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div
             className="inline-flex w-fit rounded-md border border-line bg-slate-50 p-0.5"
@@ -181,7 +187,7 @@ export default function ClientNotifications() {
                           <div className="min-w-0">
                             <h3 className="font-display text-sm font-bold leading-snug text-ink">{item.title}</h3>
                             <p className="mt-0.5 text-xs text-muted">
-                              <span className="font-medium text-slate-500">{label(item.kind)}</span>
+                              <span className={`font-semibold ${item.kind === "urgent" ? "text-rose-700" : item.kind === "important" ? "text-amber-700" : "text-slate-500"}`}>{label(item.kind)}</span>
                               <span className="mx-1.5" aria-hidden>
                                 ·
                               </span>

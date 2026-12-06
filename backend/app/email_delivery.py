@@ -7,6 +7,7 @@ from email.message import EmailMessage
 import logging
 import smtplib
 import ssl
+from sqlalchemy import select
 
 from app.config import settings
 
@@ -24,6 +25,49 @@ def email_is_configured() -> bool:
         and settings.public_app_url
         and (settings.smtp_ssl or settings.smtp_starttls)
     )
+
+
+def stage_notification_email(db, user_id: int, request_id: int | None, *, kind: str, event_id: str) -> None:
+    """Stage a privacy-safe email job in the same transaction as its event."""
+    if not email_is_configured():
+        return
+    from app.models import NotificationOutbox, NotificationPreference, User
+    from app.utils import notification_category
+
+    user = db.get(User, int(user_id))
+    if not user or not user.is_active:
+        return
+    preference = db.scalar(select(NotificationPreference).where(NotificationPreference.user_id == user.id))
+    if not preference or not preference.email_enabled:
+        return
+    category = notification_category(kind)
+    categories = preference.categories if isinstance(preference.categories, dict) else {}
+    if not categories.get(category, category != "marketing"):
+        return
+    already_staged = db.scalar(select(NotificationOutbox.id).where(
+        NotificationOutbox.event_id == event_id,
+        NotificationOutbox.user_id == user.id,
+        NotificationOutbox.subscription_id.is_(None),
+        NotificationOutbox.channel == "email",
+    ).limit(1))
+    if already_staged is not None:
+        return
+    role_base = "/client" if user.role == "client" else "/admin"
+    target_url = f"{role_base}/projects/{int(request_id)}" if request_id is not None else f"{role_base}/notifications"
+    db.add(NotificationOutbox(
+        event_id=event_id,
+        user_id=user.id,
+        subscription_id=None,
+        channel="email",
+        title="Campaign Services update",
+        body="Sign in to Campaign Services to view the latest update.",
+        target_url=target_url,
+        category=category,
+        status="pending",
+        attempts=0,
+        max_attempts=6,
+    ))
+    db.flush()
 
 
 def send_transactional_email(recipient: str, subject: str, text_body: str, html_body: str) -> None:

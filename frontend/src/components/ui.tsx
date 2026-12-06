@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { AlertTriangle, Inbox, Loader2, X } from "lucide-react";
 import { label } from "../lib/format";
 import { errorMessage } from "../lib/api";
@@ -36,11 +36,11 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100" aria-hidden>
+    <div className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center" role="status" aria-live="polite">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100" aria-hidden="true">
         <Inbox size={22} className="text-slate-400" />
       </span>
-      <p className="font-display text-base font-bold">{title}</p>
+      <h3 className="font-display text-base font-bold">{title}</h3>
       {description && <p className="max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
@@ -163,6 +163,7 @@ export function DataTable<T>({
   if (rows.length === 0) return <EmptyState title={emptyTitle} description={emptyDescription} />;
 
   const hasResponsiveColumns = columns.some((column) => column.hideBelow);
+  const scrollHintId = useId();
   const hideClass = (breakpoint?: "sm" | "md" | "lg") => {
     if (!breakpoint) return "";
     if (breakpoint === "sm") return "hidden sm:table-cell";
@@ -171,16 +172,24 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="overflow-x-auto -mx-1 sm:mx-0">
+    <div
+      className="overflow-x-auto -mx-1 sm:mx-0"
+      role="region"
+      aria-label="Records table"
+      aria-describedby={hasResponsiveColumns ? scrollHintId : undefined}
+      tabIndex={0}
+    >
       {hasResponsiveColumns && (
-        <p className="cs-mobile-scroll-hint px-3 pt-3">Some columns are hidden on smaller screens.</p>
+        <p id={scrollHintId} className="cs-mobile-scroll-hint px-3 pt-3">Some columns are hidden on smaller screens.</p>
       )}
       <table className="cs-table min-w-[440px] sm:min-w-0">
+        <caption className="sr-only">Records</caption>
         <thead>
           <tr>
             {columns.map((column) => (
               <th
                 key={column.key}
+                scope="col"
                 className={`cs-th ${column.className || ""} ${hideClass(column.hideBelow)}`}
               >
                 {column.header}
@@ -295,12 +304,20 @@ export function Field({
   hint?: string;
   children: ReactNode;
 }) {
+  const hintId = useId();
+  const errorId = useId();
+  const control = isValidElement(children)
+    ? cloneElement(children as ReactElement<{ "aria-describedby"?: string; "aria-invalid"?: boolean }>, {
+        "aria-describedby": [hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined,
+        "aria-invalid": error ? true : undefined,
+      })
+    : children;
   return (
     <label className="block">
       <span className="cs-label">{fieldLabel}</span>
-      {children}
-      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
-      {error && <span className="mt-1 block text-xs text-danger" role="alert">{error}</span>}
+      {control}
+      {hint && <span id={hintId} className="mt-1 block text-xs text-muted">{hint}</span>}
+      {error && <span id={errorId} className="mt-1 block text-xs text-danger" role="alert">{error}</span>}
     </label>
   );
 }
@@ -329,6 +346,8 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  const dialogTitleId = useId();
+  const dialogDescriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(busy);
@@ -401,17 +420,19 @@ export function ConfirmDialog({
         ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={dialogTitleId}
+        aria-describedby={dialogDescriptionId}
+        aria-busy={busy}
         className="cs-panel w-full max-w-lg p-5 shadow-pop"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
-          <h2 className="font-display text-lg font-bold">{title}</h2>
+          <h2 id={dialogTitleId} className="font-display text-lg font-bold">{title}</h2>
           <button type="button" aria-label="Close dialog" onClick={onClose} disabled={busy} className="text-muted hover:text-ink disabled:opacity-50">
             <X size={18} />
           </button>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-muted">{description}</p>
+        <p id={dialogDescriptionId} className="mt-3 text-sm leading-relaxed text-muted">{description}</p>
         {children}
         {requireText && (
           <div className="mt-4">

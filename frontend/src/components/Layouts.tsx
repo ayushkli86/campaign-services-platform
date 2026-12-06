@@ -38,6 +38,7 @@ import { useApiQuery } from "../lib/query";
 import { relativeTime } from "../lib/format";
 import type { AppNotification, PublicSettings, Role } from "../lib/types";
 import { LoadingState } from "./ui";
+import { PushNotificationSettings } from "./PushNotificationSettings";
 
 function Brand({ to = "/", inverse = false }: { to?: string; inverse?: boolean }) {
   return (
@@ -102,6 +103,7 @@ function ScrollAids() {
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const isAuthPage = ["/login", "/register", "/reset-password", "/verify-email"].includes(location.pathname);
   const { user } = useAuth();
   const publicMenuRef = useRef<HTMLElement>(null);
   const publicMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -152,10 +154,10 @@ export function PublicLayout() {
   const home = user?.role === "client" ? "/client/dashboard" : "/admin/dashboard";
 
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className={isAuthPage ? "min-h-[100svh] bg-[#f6f7f4]" : "flex min-h-screen flex-col bg-white"}>
       <a href="#main-content" className="sr-only z-50 rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-800 shadow-pop focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to main content</a>
-      <ScrollAids />
-      <header className="sticky top-0 z-40 border-b border-line/80 bg-white/90 shadow-[0_3px_18px_rgba(18,60,53,.045)] backdrop-blur-2xl">
+      {!isAuthPage && <ScrollAids />}
+      {!isAuthPage && <header className="sticky top-0 z-40 border-b border-line/80 bg-white/90 shadow-[0_3px_18px_rgba(18,60,53,.045)] backdrop-blur-2xl">
         <div className="cs-container flex h-[76px] items-center justify-between gap-4">
           <Brand />
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
@@ -216,13 +218,13 @@ export function PublicLayout() {
             </motion.div>
           )}
         </AnimatePresence>
-      </header>
-      <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
-        <motion.div key={location.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: "easeOut" }}>
+      </header>}
+      <main id="main-content" tabIndex={-1} className={isAuthPage ? "min-h-[100svh] outline-none" : "flex-1 outline-none"}>
+        <motion.div key={location.pathname} initial={isAuthPage ? false : { opacity: 0, y: 10 }} animate={isAuthPage ? undefined : { opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: "easeOut" }}>
           <Outlet />
         </motion.div>
       </main>
-      <footer className="border-t border-line bg-canvas">
+      {!isAuthPage && <footer className="border-t border-line bg-canvas">
         <div className="cs-container grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Brand />
@@ -265,7 +267,7 @@ export function PublicLayout() {
         <div className="border-t border-line py-4 text-center text-xs text-muted">
           {settings.data?.business_name || "Campaign Services"} · All rights reserved
         </div>
-      </footer>
+      </footer>}
     </div>
   );
 }
@@ -288,32 +290,35 @@ const clientNav: NavItem[] = [
 ];
 
 const adminNav: NavItem[] = [
-  { to: "/admin/dashboard", label: "Overview", icon: LayoutDashboard, group: "Operations" },
-  { to: "/admin/queues", label: "All queues", icon: ClipboardList, group: "Operations" },
-  { to: "/admin/workflows", label: "Workflows", icon: ClipboardList, group: "Operations" },
-  { to: "/admin/projects", label: "Projects", icon: FolderKanban, group: "Operations" },
-  { to: "/admin/messages", label: "Messages", icon: MessageSquare, group: "Operations" },
-  { to: "/admin/revisions", label: "Revisions", icon: ClipboardList, group: "Operations" },
-  { to: "/admin/sms-queue", label: "SMS queue", icon: MessageSquare, roles: ["admin", "super_admin", "manager"], group: "Service queues" },
-  { to: "/admin/video-queue", label: "Video queue", icon: BriefcaseBusiness, group: "Service queues" },
-  { to: "/admin/social-media-queue", label: "Social media queue", icon: Megaphone, group: "Service queues" },
-  { to: "/admin/advertising-queue", label: "Advertising queue", icon: Megaphone, group: "Service queues" },
-  { to: "/admin/photo-editing-queue", label: "Photo queue", icon: Image, group: "Service queues" },
-  { to: "/admin/graphic-design-queue", label: "Design queue", icon: Image, group: "Service queues" },
-  { to: "/admin/custom-services", label: "Custom services", icon: ClipboardList, group: "Service queues" },
+  // Work — prioritised actions and the live pipeline
+  { to: "/admin/dashboard", label: "Work", icon: LayoutDashboard, group: "Work" },
+  { to: "/admin/projects", label: "Projects", icon: FolderKanban, group: "Work" },
+  { to: "/admin/queues", label: "Service queues", icon: ClipboardList, group: "Work" },
+  { to: "/admin/messages", label: "Messages", icon: MessageSquare, group: "Work" },
+  { to: "/admin/revisions", label: "Revisions", icon: ClipboardList, group: "Work" },
+  { to: "/admin/workflows", label: "Workflows", icon: ClipboardList, group: "Work" },
+  { to: "/admin/sms-queue", label: "SMS queue", icon: MessageSquare, roles: ["admin", "super_admin", "manager"], group: "Work" },
+
+  // People
   { to: "/admin/clients", label: "Clients", icon: Users, group: "People" },
   { to: "/admin/follow-ups", label: "Follow-ups", icon: ClipboardList, group: "People" },
   { to: "/admin/staff", label: "Staff", icon: Users, roles: ["admin", "super_admin", "manager"], group: "People" },
   { to: "/admin/contact-messages", label: "Contact messages", icon: Mail, roles: ["admin", "super_admin", "manager"], group: "People" },
+
+  // Billing
   { to: "/admin/quotations", label: "Quotations", icon: FileText, roles: ["admin", "super_admin", "manager"], group: "Billing" },
   { to: "/admin/invoices", label: "Invoices", icon: Receipt, roles: ["admin", "super_admin", "manager"], group: "Billing" },
   { to: "/admin/payments", label: "Payments", icon: Wallet, roles: ["admin", "super_admin"], group: "Billing" },
   { to: "/admin/reports", label: "Reports", icon: BarChart3, roles: ["admin", "super_admin", "manager"], group: "Billing" },
+
+  // Content
   { to: "/admin/deliverables", label: "Deliverables", icon: Paperclip, group: "Content" },
   { to: "/admin/portfolio", label: "Portfolio", icon: Image, roles: ["admin", "super_admin", "manager"], group: "Content" },
   { to: "/admin/announcements", label: "Announcements", icon: Megaphone, roles: ["admin", "super_admin", "manager"], group: "Content" },
   { to: "/admin/content-management", label: "Content management", icon: ClipboardList, roles: ["admin", "super_admin", "manager"], group: "Content" },
   { to: "/admin/notifications", label: "Notifications", icon: Bell, group: "Content" },
+
+  // System
   { to: "/admin/audit-logs", label: "Audit logs", icon: ScrollText, roles: ["admin", "super_admin"], group: "System" },
   { to: "/admin/settings", label: "Settings", icon: Settings, roles: ["admin", "super_admin"], group: "System" },
   { to: "/admin/settings/integrations", label: "Integrations", icon: Plug, roles: ["admin", "super_admin"], group: "System" },
@@ -367,6 +372,7 @@ function NotificationBell({ hrefFor }: { hrefFor: (to: string) => string }) {
                 {unread > 0 ? `${unread} unread` : "All read"}
               </span>
             </div>
+            <PushNotificationSettings />
             <div className="max-h-96 overflow-y-auto">
               {notes.slice(0, 6).map((note) => (
                 <Link

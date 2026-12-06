@@ -86,6 +86,11 @@ Set environment variables in cPanel's Python application configuration. cPanel's
 | `SMTP_STARTTLS` | `1` for port 587; set `0` when using implicit TLS |
 | `SMTP_SSL` | `0` for STARTTLS; set `1` when using implicit TLS on port 465 |
 | `SMTP_TIMEOUT` | `8` seconds by default; allowed range 2–30 seconds |
+| `VAPID_PUBLIC_KEY` | Optional public Web Push key; configure together with the private key |
+| `VAPID_PRIVATE_KEY` | Optional private Web Push signing key; keep server-side and secret |
+| `VAPID_SUBJECT` | Contact URI for push services, normally `mailto:...` |
+
+Web Push is optional. If enabled, install the reviewed `backend/requirements.txt` (which includes `pywebpush`), configure a matching VAPID key pair in the backend environment, serve the frontend over HTTPS, and apply the Alembic revisions through the guarded release process. The service worker is published at `/sw.js`. After restart, verify `/api/v1/push/config` reports `enabled: true`, then test enable, delivery, and unsubscribe using a real supported browser/device. Push delivery is written to the PostgreSQL transactional outbox and sent by a separate one-shot dispatcher; the API does not run a permanent worker. Configure the cron command only after deploying and verifying the dispatcher in staging. See [docs/WEB_PUSH.md](docs/WEB_PUSH.md).
 
 Generate a secret locally with:
 

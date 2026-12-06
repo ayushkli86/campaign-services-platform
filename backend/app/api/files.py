@@ -161,9 +161,8 @@ async def client_upload(request_id: int, upload: UploadFile = File(...),
         raise HTTPException(409, "A request in a final stage cannot receive new source files")
     a = await _save(db, upload, req.id, user, "source")
     try:
-        for who in db.scalars(select(User).where(User.role.in_(["admin", "super_admin", "manager"]))).all():
-            notify(db, who.id, "New source files", f"{a.original_name} uploaded for {req.public_id}",
-                   kind="file", request_id=req.id)
+        publish(db, req, "file.ready", user, audiences=("admin",),
+                extra={"filename": a.original_name, "file_kind": "source"})
         record(db, user, "source_uploaded", "attachment", a.id)
         _commit_upload(db, a)
     except Exception:

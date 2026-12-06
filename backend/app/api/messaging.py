@@ -8,7 +8,7 @@ from app.workflow_states import TERMINAL_STAGES
 from app.db import get_db
 from app.events import publish
 from app.models import Notification, ProjectMessage, ServiceRequest, User
-from app.schemas import ProjectMessageIn, RevisionIn
+from app.schemas import NotificationBroadcastIn, ProjectMessageIn, RevisionIn
 from app.security import current_user, require_roles
 from app.utils import notify
 
@@ -63,13 +63,8 @@ def client_send_message(data: ProjectMessageIn, db: Session = Depends(get_db),
     m = ProjectMessage(request_id=req.id, sender_id=user.id, body=data.body, is_internal=False)
     db.add(m)
     db.flush()
-    recipients = db.scalars(select(User).where(User.role.in_(["admin", "super_admin", "manager"]))).all()
-    assigned = db.get(User, req.assigned_to) if req.assigned_to else None
-    for who in recipients + ([assigned] if assigned else []):
-        if who:
-            notify(db, who.id, "New client message", data.body[:200], kind="message", request_id=req.id)
-    # Staff see the new message without refreshing; the body stays in private
-    # notifications only and is never copied into a realtime event.
+    # Admin/staff inbox notices are created by publish(); message content is
+    # deliberately excluded from persistent notifications and push payloads.
     publish(db, req, "message.created", user, audiences=("admin",))
     db.commit()
     db.refresh(m)
@@ -128,6 +123,29 @@ def client_notifications(unread_only: bool = False, db: Session = Depends(get_db
             for n in rows]
 
 
+@router.post("/admin/notifications/broadcast", status_code=201)
+def broadcast_client_notification(
+    data: NotificationBroadcastIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin", "super_admin", "manager")),
+):
+    """Persist an in-app announcement for every active client account."""
+    recipients = db.scalars(
+        select(User.id).where(User.role == "client", User.is_active.is_(True))
+    ).all()
+    if not recipients:
+        raise HTTPException(409, "There are no active client accounts to notify")
+
+    for recipient_id in recipients:
+        notify(db, recipient_id, data.title, data.body, kind=data.priority)
+    record(
+        db, user, "client_notification_broadcast", "notification_broadcast", user.id,
+        new=f"{len(recipients)} recipients; priority={data.priority}; title={data.title}",
+    )
+    db.commit()
+    return {"sent": len(recipients), "priority": data.priority}
+
+
 @router.post("/client/notifications/{notification_id}/read")
 def mark_read(notification_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     n = db.get(Notification, notification_id)
@@ -150,12 +168,45 @@ def mark_all_read(db: Session = Depends(get_db), user: User = Depends(current_us
 
 
 @router.get("/admin/notifications")
-def admin_notifications(db: Session = Depends(get_db), user: User = Depends(require_roles(*MANAGE))):
-    rows = db.scalars(select(Notification).where(Notification.user_id == user.id)
-                      .order_by(Notification.created_at.desc()).limit(200)).all()
+def admin_notifications(
+    unread_only: bool = False,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*MANAGE)),
+):
+    query = select(Notification).where(Notification.user_id == user.id)
+    if unread_only:
+        query = query.where(Notification.is_read.is_(False))
+    rows = db.scalars(query.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(200)).all()
     return [{"id": n.id, "title": n.title, "body": n.body, "kind": n.kind,
              "request_id": n.request_id, "is_read": n.is_read, "created_at": n.created_at}
             for n in rows]
+
+
+@router.post("/admin/notifications/{notification_id}/read")
+def admin_mark_notification_read(
+    notification_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*MANAGE)),
+):
+    notification = db.get(Notification, notification_id)
+    if not notification or notification.user_id != user.id:
+        raise HTTPException(404, "Notification not found")
+    notification.is_read = True
+    db.commit()
+    return {"is_read": True}
+
+
+@router.post("/admin/notifications/read-all")
+def admin_mark_all_notifications_read(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*MANAGE)),
+):
+    db.execute(update(Notification).where(
+        Notification.user_id == user.id,
+        Notification.is_read.is_(False),
+    ).values(is_read=True))
+    db.commit()
+    return {"updated": True}
 
 
 @router.post("/client/requests/{request_id}/revision", status_code=201)
@@ -169,8 +220,6 @@ def request_revision(request_id: int, data: RevisionIn, db: Session = Depends(ge
     db.add(r)
     req.status = "revision_requested"
     record(db, user, "revision_requested", "service_request", req.id)
-    for who in db.scalars(select(User).where(User.role.in_(["admin", "super_admin", "manager"]))).all():
-        notify(db, who.id, "Revision requested", data.body[:200], kind="revision", request_id=req.id)
     publish(db, req, "request.revision_requested", user, audiences=("admin",), status=req.status)
     db.commit()
     return {"id": r.id, "request_status": "revision_requested"}

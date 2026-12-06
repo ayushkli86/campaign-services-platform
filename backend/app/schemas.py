@@ -91,6 +91,22 @@ class ProjectMessageIn(BaseModel):
     is_internal: bool = False
 
 
+class NotificationBroadcastIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=3, max_length=200)
+    body: str = Field(min_length=1, max_length=5000)
+    priority: str = Field(default="info", pattern="^(info|important|urgent)$")
+
+    @field_validator("title", "body")
+    @classmethod
+    def trim_broadcast_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be blank")
+        return value
+
+
 class ProfileIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     phone: str = Field(max_length=30, default="")

@@ -2,7 +2,7 @@ from conftest import TestSession, auth, expired_token, login, make_user, registe
 from sqlalchemy import select
 from app.config import settings
 from app.email_delivery import EmailDeliveryError
-from app.models import AuthToken, User
+from app.models import AuthToken, Notification, User
 
 
 def test_register_login_and_duplicate_registration(client):
@@ -52,6 +52,85 @@ def test_role_restrictions_and_profile(client):
     assert updated.status_code == 200, updated.text
     profile = client.get("/api/v1/client/profile", headers=auth(client_token)).json()
     assert profile["name"] == "Renamed" and profile["organization"] == "Test Org"
+
+
+def test_admin_notification_broadcast_targets_only_active_clients(client):
+    client_id, client_email, client_password = make_user("client")
+    inactive_id, inactive_email, inactive_password = make_user("client")
+    _, staff_email, staff_password = make_user("staff")
+    _, admin_email, admin_password = make_user("admin")
+    with TestSession() as db:
+        db.get(User, inactive_id).is_active = False
+        db.commit()
+        active_client_ids = set(db.scalars(
+            select(User.id).where(User.role == "client", User.is_active.is_(True))
+        ).all())
+
+    admin_token = login(client, admin_email, admin_password)
+    title = f"Maintenance {unique_email('broadcast')}"
+    response = client.post(
+        "/api/v1/admin/notifications/broadcast",
+        headers=auth(admin_token),
+        json={"title": title, "body": "The portal will be unavailable briefly.", "priority": "important"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json() == {"sent": len(active_client_ids), "priority": "important"}
+
+    with TestSession() as db:
+        delivered = db.scalars(select(Notification).where(Notification.title == title)).all()
+        assert {item.user_id for item in delivered} == active_client_ids
+        assert all(item.kind == "important" and item.is_read is False for item in delivered)
+
+    client_token = login(client, client_email, client_password)
+    notifications = client.get("/api/v1/client/notifications", headers=auth(client_token))
+    assert notifications.status_code == 200
+    assert any(item["title"] == title for item in notifications.json())
+
+    staff_token = login(client, staff_email, staff_password)
+    forbidden = client.post(
+        "/api/v1/admin/notifications/broadcast",
+        headers=auth(staff_token),
+        json={"title": "Staff cannot broadcast", "body": "No access", "priority": "info"},
+    )
+    assert forbidden.status_code == 403
+
+    invalid = client.post(
+        "/api/v1/admin/notifications/broadcast",
+        headers=auth(admin_token),
+        json={"title": "Bad priority", "body": "Invalid kind", "priority": "critical"},
+    )
+    assert invalid.status_code == 422
+
+
+def test_admin_notification_read_actions_are_scoped_to_own_account(client):
+    admin_id, admin_email, admin_password = make_user("admin")
+    other_admin_id, other_email, other_password = make_user("admin")
+    client_id, client_email, client_password = make_user("client")
+    with TestSession() as db:
+        own = Notification(user_id=admin_id, title="Own alert", body="Details", kind="important")
+        other = Notification(user_id=other_admin_id, title="Private alert", body="Details")
+        client_note = Notification(user_id=client_id, title="Client alert", body="Details")
+        db.add_all([own, other, client_note])
+        db.commit()
+        own_id, other_id, client_note_id = own.id, other.id, client_note.id
+
+    admin_token = login(client, admin_email, admin_password)
+    other_token = login(client, other_email, other_password)
+    client_token = login(client, client_email, client_password)
+
+    listed = client.get("/api/v1/admin/notifications?unread_only=true", headers=auth(admin_token))
+    assert listed.status_code == 200
+    assert [row["id"] for row in listed.json()] == [own_id]
+    assert client.post(f"/api/v1/admin/notifications/{own_id}/read", headers=auth(admin_token)).status_code == 200
+    assert client.post(f"/api/v1/admin/notifications/{other_id}/read", headers=auth(admin_token)).status_code == 404
+    assert client.post(f"/api/v1/admin/notifications/{client_note_id}/read", headers=auth(admin_token)).status_code == 404
+    assert client.post("/api/v1/admin/notifications/read-all", headers=auth(other_token)).status_code == 200
+    assert client.post("/api/v1/admin/notifications/read-all", headers=auth(client_token)).status_code == 403
+
+    with TestSession() as db:
+        assert db.get(Notification, own_id).is_read is True
+        assert db.get(Notification, other_id).is_read is True
+        assert db.get(Notification, client_note_id).is_read is False
 
 
 def test_email_verification_and_password_reset_flow(client):

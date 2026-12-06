@@ -83,7 +83,7 @@ docker run --rm -v "$PWD/backend:/src" -w /src campaign-services-platform-backen
 ```
 
 The suite covers authentication, role/client isolation, project workflow,
-finance, private files, SMS safety, imports and workflow routing (**39 passed**).
+finance, private files, SMS safety, imports, workflow routing, browser push subscription ownership and transactional push/email outbox delivery (**223 passed, 3 skipped** in the latest full backend run).
 
 The committed browser suite runs against the live Docker stack:
 
@@ -97,6 +97,14 @@ submission confirmation, and all 51 public/client/admin pages for browser or
 API errors (**3 passed**). Temporary accounts are cleaned up automatically. See
 `e2e/README.md` for configuration and `DEVELOPMENT_PROGRESS.md` for the latest
 executed results and known gaps.
+
+## Backend documentation
+
+- [Backend configuration](docs/BACKEND_CONFIGURATION.md)
+- [Web Push setup and limitations](docs/WEB_PUSH.md)
+- [Operations runbook](docs/OPERATIONS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Development progress and known gaps](DEVELOPMENT_PROGRESS.md)
 
 ## Cloud deployment
 

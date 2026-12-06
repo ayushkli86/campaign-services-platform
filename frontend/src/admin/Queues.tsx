@@ -24,7 +24,7 @@ export const queueLinks = [
 export function AllQueues() {
   return (
     <>
-      <PageHeader eyebrow="Operations center" title="Service queues" description="Canonical views over the central request system. Advertising and social media share one queue; Bulk SMS has its own review queue." />
+      <PageHeader eyebrow="Work" title="Service queues" description="Filtered views of the central request system. Use these when you need to focus on one service type. Bulk SMS has its own approval workflow." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {queueLinks.map((item) => (
           <Link key={item.to} to={item.to} className="cs-card-link">

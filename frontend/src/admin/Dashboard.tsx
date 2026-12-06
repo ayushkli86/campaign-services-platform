@@ -71,8 +71,8 @@ export default function AdminDashboard() {
     <>
       <PageHeader
         eyebrow="Operations center"
-        title="Overview"
-        description={isStaff ? "Your assigned work, current status and next actions." : "What needs attention first, then the live pipeline and money."}
+        title="Work"
+        description={isStaff ? "Your assigned work and the next actions that unblock clients." : "What needs attention first — then the live pipeline and money."}
         actions={
           <>
             {canSeeReports && <Link className="cs-btn-secondary" to="/admin/reports">Reports</Link>}
@@ -88,8 +88,8 @@ export default function AdminDashboard() {
           const attention = [
             { key: "submitted", labelText: "New, unreviewed", to: "/admin/projects", tone: "amber" },
             { key: "information_required", labelText: "Waiting on client", to: "/admin/projects", tone: "amber" },
-            { key: "client_review", labelText: "With client", to: "/admin/projects", tone: "blue" },
-            { key: "revision_requested", labelText: "Revisions requested", to: "/admin/projects", tone: "red" },
+            { key: "client_review", labelText: "Awaiting client review", to: "/admin/projects", tone: "blue" },
+            { key: "revision_requested", labelText: "Revisions requested", to: "/admin/revisions", tone: "red" },
           ]
             .map((item) => ({ ...item, count: status(item.key) }))
             .filter((item) => item.count > 0);
@@ -141,7 +141,7 @@ export default function AdminDashboard() {
                       Needs attention
                     </span>
                   }
-                  description="Requests grouped by what they are waiting on"
+                  description="Prioritised by what is blocking progress for clients"
                   actions={
                     <Link className="text-sm font-semibold text-brand-600 hover:text-brand-700" to="/admin/queues">
                       All queues

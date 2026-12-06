@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ToastProvider } from "./components/Toast";
+import { ClientPageSkeleton, SkeletonTheme } from "./components/ClientSkeletons";
 import { AdminLayout, ClientLayout, PublicLayout } from "./components/Layouts";
 import { AuthProvider, RequireAuth, useAuth } from "./lib/auth";
 import { HIDDEN_ADMIN_PATH } from "./lib/adminPath";
@@ -89,12 +90,29 @@ function ClientArea() {
     const match = location.pathname.match(/^\/client\/projects\/(\d+)/);
     return <Navigate to={match ? `/admin/projects/${match[1]}` : "/admin/dashboard"} replace />;
   }
-  return <ClientLayout />;
+  return (
+    <SkeletonTheme baseColor="#e8efeb" highlightColor="#f8fbf9" duration={1.35}>
+      <Suspense fallback={<ClientPageSkeleton />}>
+        <ClientLayout />
+      </Suspense>
+    </SkeletonTheme>
+  );
 }
 
 // The same admin pages are mounted at the familiar /admin base and at the
 // obscured entry point. Both are wrapped in RequireAuth; the hidden URL only
 // changes how the panel is reached, never what it is allowed to do.
+function WorkspaceNotFound({ home, label }: { home: string; label: string }) {
+  return (
+    <section className="mx-auto flex min-h-[55vh] max-w-2xl flex-col items-start justify-center py-12" aria-labelledby="workspace-not-found-title">
+      <p className="text-xs font-bold uppercase tracking-[.2em] text-brand-600">Error 404 · {label}</p>
+      <h1 id="workspace-not-found-title" className="mt-3 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">This page does not exist.</h1>
+      <p className="mt-3 max-w-lg text-sm leading-6 text-muted">The address may be incorrect, or this page may have moved. Your workspace data is unchanged.</p>
+      <Link to={home} className="cs-btn-primary mt-6">Return to dashboard</Link>
+    </section>
+  );
+}
+
 function adminRoutes(base: string) {
   const home = `${base}/dashboard`;
   return [
@@ -130,7 +148,7 @@ function adminRoutes(base: string) {
     <Route key="settings" path="settings" element={<AdminRoleGate roles={FINANCE_ROLES}><AdminSettings /></AdminRoleGate>} />,
     <Route key="integrations" path="settings/integrations" element={<AdminRoleGate roles={FINANCE_ROLES}><Integrations /></AdminRoleGate>} />,
     <Route key="permissions" path="settings/permissions" element={<AdminRoleGate roles={FINANCE_ROLES}><Permissions /></AdminRoleGate>} />,
-    <Route key="catchall" path="*" element={<Navigate to={home} replace />} />,
+    <Route key="catchall" path="*" element={<WorkspaceNotFound home={home} label="Operations center" />} />,
   ];
 }
 
@@ -143,9 +161,30 @@ function ScrollToTop() {
   return null;
 }
 
+function AppRouteSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#f7faf8] px-4 py-5 sm:px-8" role="status" aria-busy="true" aria-label="Loading page">
+      <div className="mx-auto max-w-[1320px]">
+        <div className="flex items-center justify-between border-b border-[#e5ece8] pb-5">
+          <div className="flex items-center gap-3"><div className="h-9 w-9 animate-pulse rounded-xl bg-[#dce8e1]" /><div className="space-y-2"><div className="h-3 w-32 animate-pulse rounded bg-[#dce8e1]" /><div className="h-2 w-20 animate-pulse rounded bg-[#e7efea]" /></div></div>
+          <div className="h-9 w-24 animate-pulse rounded-lg bg-[#e7efea]" />
+        </div>
+        <div className="py-10 sm:py-14">
+          <div className="h-3 w-28 animate-pulse rounded bg-[#cbded2]" />
+          <div className="mt-4 h-9 w-2/3 max-w-md animate-pulse rounded-lg bg-[#dce8e1]" />
+          <div className="mt-3 h-3 w-full max-w-lg animate-pulse rounded bg-[#e7efea]" />
+          <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-32 animate-pulse rounded-2xl border border-[#e5ece8] bg-white" />)}</div>
+          <div className="mt-5 grid gap-4 lg:grid-cols-[1.5fr_1fr]"><div className="h-64 animate-pulse rounded-2xl border border-[#e5ece8] bg-white" /><div className="h-64 animate-pulse rounded-2xl border border-[#e5ece8] bg-white" /></div>
+        </div>
+        <span className="sr-only">Loading page content…</span>
+      </div>
+    </div>
+  );
+}
+
 function AppRoutes() {
   return (
-    <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center text-sm text-muted" role="status">Loading page…</div>}>
+    <Suspense fallback={<AppRouteSkeleton />}>
     <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
@@ -189,7 +228,7 @@ function AppRoutes() {
         <Route path="invoices/:id" element={<ClientInvoiceDetail />} />
         <Route path="payment-history" element={<PaymentHistory />} />
         <Route path="support" element={<ClientSupport />} />
-        <Route path="*" element={<Navigate to="/client/dashboard" replace />} />
+        <Route path="*" element={<WorkspaceNotFound home="/client/dashboard" label="Client portal" />} />
       </Route>
 
       <Route

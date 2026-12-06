@@ -12,13 +12,14 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.catalog import canonical_status
 from app.db import get_db
 from app.models import RealtimeEvent, ServiceRequest, User
 from app.security import current_user
+from app.utils import notify
 
 router = APIRouter(prefix="/api/v1")
 
@@ -37,6 +38,26 @@ EVENT_TYPES = frozenset(
         "message.created",
     }
 )
+
+
+def _admin_notice(event_type: str, payload: dict) -> tuple[str, str, str]:
+    """Return a privacy-safe persistent inbox notice for an operational event."""
+    ref = payload.get("public_id") or f"request #{payload.get('request_id', '')}"
+    status = str(payload.get("status") or "").replace("_", " ")
+    notices = {
+        "request.created": ("New client request", f"{ref}: {payload.get('title') or 'A new request was submitted.'}", "request"),
+        "request.assigned": ("Request assignment updated", f"{ref} was assigned to a team member.", "request"),
+        "request.status_updated": ("Request status updated", f"{ref} is now {status or 'updated'}.", "status"),
+        "request.completed": ("Request completed", f"{ref} has been marked complete.", "completed"),
+        "request.cancelled": ("Request cancelled", f"{ref} has been cancelled.", "status"),
+        "request.revision_requested": ("Client revision requested", f"A revision was requested for {ref}.", "revision"),
+        "request.plan_updated": ("Project plan updated", f"The priority or deadline changed for {ref}.", "plan"),
+        "request.finance_updated": ("Project finance updated", f"A quotation, invoice, payment or refund changed for {ref}.", "invoice"),
+        "campaign.status_updated": ("SMS campaign updated", f"The SMS campaign for {ref} is now {status or 'updated'}.", "sms"),
+        "file.ready": ("Project file updated", f"{payload.get('filename') or 'A file'} was added to {ref}.", "file"),
+        "message.created": ("New project message", f"A new message was posted on {ref}. Open the project to read it.", "message"),
+    }
+    return notices.get(event_type, ("Project activity", f"There is a new update for {ref}.", "info"))
 
 
 def event_type_for_status(status: str) -> str:
@@ -116,6 +137,21 @@ def publish(
                 payload=payload,
             )
         )
+    # The realtime event feed drives live refreshes, while these durable inbox
+    # rows let every relevant team member catch up after being offline. Staff
+    # only receive notices for the request assigned to them; inactive accounts
+    # and the actor are excluded.
+    if "admin" in audiences:
+        recipient_conditions = [User.role.in_(("admin", "super_admin", "manager"))]
+        if request.assigned_to is not None:
+            recipient_conditions.append(User.id == request.assigned_to)
+        recipient_query = select(User).where(User.is_active.is_(True), or_(*recipient_conditions))
+        recipients = db.scalars(recipient_query).all()
+        title, body, kind = _admin_notice(event_type, payload)
+        for recipient in recipients:
+            if actor is not None and recipient.id == actor.id:
+                continue
+            notify(db, recipient.id, title, body, kind=kind, request_id=request.id, event_id=event_id)
     return request.version
 
 

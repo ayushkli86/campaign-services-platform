@@ -1,5 +1,4 @@
 /** Shape-matched loading placeholders for public pages. */
-
 function Bar({ className = "" }: { className?: string }) {
   return <div className={`cs-skeleton rounded-md ${className}`} />;
 }
@@ -44,7 +43,6 @@ export function ListSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
-/** Dark hero block plus a row of cards, for pages whose whole body waits on one request. */
 export function PageSkeleton() {
   return (
     <div aria-hidden="true">

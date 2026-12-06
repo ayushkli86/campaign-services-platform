@@ -17,6 +17,7 @@ from app.sms_estimate import estimate_sms, snapshot
 from app.workflow_states import TERMINAL_STAGES, validate_change
 from app.bootstrap import ensure_defaults
 from app.api import admin, auth_ext, content, finance, files, imports, messaging, sms_ext, workflows
+from app.push import router as push_router
 from app.events import event_type_for_status, publish
 from app.events import router as events_router
 from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
@@ -414,5 +415,5 @@ async def credits(db: Session = Depends(get_db), user:User=Depends(require_roles
 # the canonical handlers for client submission and SMS execution.
 for _router in (auth_ext.router, content.router, finance.router, messaging.router,
                 files.router, sms_ext.router, imports.router, workflows.router,
-                admin.router, events_router):
+                admin.router, events_router, push_router):
     app.include_router(_router)

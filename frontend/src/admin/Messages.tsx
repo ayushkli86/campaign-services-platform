@@ -9,17 +9,36 @@ import type { Message, Project } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { EmptyState, Field, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { useAuth } from "../lib/auth";
 
 const schema = z.object({ body: z.string().min(1, "Enter a message").max(10000), is_internal: z.boolean().default(false) });
 type Values = z.infer<typeof schema>;
 
 export default function AdminMessages() {
   const toast = useToast();
+  const { user } = useAuth();
+  const canBroadcast = user?.role === "admin" || user?.role === "super_admin" || user?.role === "manager";
   const [requestId, setRequestId] = useState<number | "">("");
+  const [broadcastTitle, setBroadcastTitle] = useState("");
+  const [broadcastBody, setBroadcastBody] = useState("");
+  const [broadcastPriority, setBroadcastPriority] = useState<"info" | "important" | "urgent">("info");
   const projects = useApiQuery<Project[]>(["admin", "projects"], "/admin/projects");
   const messages = useApiQuery<Message[]>(
     ["admin", "messages", requestId], "/admin/messages",
     requestId ? { request_id: requestId } : undefined, Boolean(requestId), true,
+  );
+  const broadcast = useApiMutation<{ sent: number; priority: string }, { title: string; body: string; priority: string }>(
+    (values) => api.post("/admin/notifications/broadcast", values),
+    {
+      invalidate: [["admin", "notifications"]],
+      onSuccess: (result) => {
+        toast.push(`Alert delivered to ${result.sent} active client account${result.sent === 1 ? "" : "s"}.`);
+        setBroadcastTitle("");
+        setBroadcastBody("");
+        setBroadcastPriority("info");
+      },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
   );
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { body: "", is_internal: false } });
   const send = useApiMutation<Message, Values>(
@@ -32,8 +51,41 @@ export default function AdminMessages() {
   );
 
   return (
-    <>
-      <PageHeader eyebrow="Operations center" title="Messages" description="Client-visible messages and staff-only internal notes." />
+      <>
+      <PageHeader eyebrow="Operations center" title="Messages & alerts" description="Send project messages, staff-only notes, or an in-app alert to every active client." />
+      {canBroadcast && <section className="cs-panel mb-5 overflow-hidden">
+        <div className="border-b border-line bg-gradient-to-r from-brand-50 to-white px-5 py-4 sm:px-6">
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-brand-700">Client communications</p>
+          <h2 className="mt-1 font-display text-lg font-bold text-ink">Broadcast an alert</h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted">This creates a persistent in-app notification for all active client accounts. Clients can read it later from their Notifications page. It does not send SMS or email.</p>
+        </div>
+        <form className="grid gap-4 p-5 sm:p-6" onSubmit={(event) => {
+          event.preventDefault();
+          broadcast.mutate({ title: broadcastTitle.trim(), body: broadcastBody.trim(), priority: broadcastPriority });
+        }}>
+          <div className="grid gap-4 sm:grid-cols-[1fr_190px]">
+            <Field label="Alert title">
+              <input className="cs-input" value={broadcastTitle} onChange={(event) => setBroadcastTitle(event.target.value)} minLength={3} maxLength={200} required placeholder="e.g. Planned service maintenance" />
+            </Field>
+            <Field label="Priority">
+              <select className="cs-input" value={broadcastPriority} onChange={(event) => setBroadcastPriority(event.target.value as typeof broadcastPriority)}>
+                <option value="info">Information</option>
+                <option value="important">Important</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </Field>
+          </div>
+          <Field label="Message" hint={`${broadcastBody.length}/5000 characters`}>
+            <textarea className="cs-input min-h-28" value={broadcastBody} onChange={(event) => setBroadcastBody(event.target.value)} maxLength={5000} required placeholder="Write the update clients need to know…" />
+          </Field>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted">Recipients: active client accounts only. Staff accounts are excluded.</p>
+            <button className="cs-btn-primary" type="submit" disabled={broadcast.isPending || broadcastTitle.trim().length < 3 || !broadcastBody.trim()}>
+              {broadcast.isPending ? "Sending alert…" : "Send alert to all clients"}
+            </button>
+          </div>
+        </form>
+      </section>}
       <div className="cs-panel max-w-xl p-5 sm:p-6">
         <Field label="Project" hint="Internal notes marked below are never visible in client views.">
           <select className="cs-input" value={requestId} onChange={(event) => setRequestId(event.target.value ? Number(event.target.value) : "")}>

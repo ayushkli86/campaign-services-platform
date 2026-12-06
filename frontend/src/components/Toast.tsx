@@ -23,12 +23,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[100] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+      <div className="fixed bottom-4 right-4 z-[100] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2">
         {items.map((item) => {
           const Icon = item.tone === "success" ? CheckCircle2 : item.tone === "error" ? AlertCircle : Info;
           const accent = item.tone === "success" ? "text-brand-600" : item.tone === "error" ? "text-danger" : "text-sky-600";
           return (
-            <div key={item.id} role="status" className="cs-panel flex items-start gap-3 p-3">
+            <div key={item.id} role={item.tone === "error" ? "alert" : "status"} aria-live={item.tone === "error" ? "assertive" : "polite"} className="cs-panel flex items-start gap-3 p-3">
               <Icon size={18} className={`mt-0.5 shrink-0 ${accent}`} />
               <div className="flex-1">
                 {item.title && <p className="text-sm font-semibold text-ink">{item.title}</p>}
