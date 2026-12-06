@@ -415,6 +415,15 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  // Workspace pages are not public, so the tab title is set from the nav here
+  // instead of usePageMeta (no canonical/OG tags on authenticated pages).
+  useEffect(() => {
+    const path = location.pathname;
+    const match = nav
+      .filter((item) => path === item.to || path.startsWith(`${item.to}/`))
+      .sort((a, b) => b.to.length - a.to.length)[0];
+    document.title = `${match?.label ?? title} | Campaign Services`;
+  }, [location.pathname, nav, title]);
   const mobileDrawerRef = useRef<HTMLElement>(null);
   const mobileDrawerTriggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
