@@ -256,13 +256,14 @@ def test_admin_campaign_approval_publishes_event_and_notifies_client(client):
     assert any(n["title"] == "Campaign approved" for n in notes)
 
 
-def test_deliverable_upload_notifies_client_and_publishes_live_event(client):
+def test_deliverable_upload_notifies_staff_but_not_client_before_approval(client):
     _, admin_email, admin_password = make_user("admin")
     admin_token = login(client, admin_email, admin_password)
     email, password = register(client, "eventfile")
     client_token = login(client, email, password)
     created = _create(client, client_token)
     client_before = _cursor(client, client_token)
+    admin_before = _cursor(client, admin_token)
 
     uploaded = client.post(
         f"/api/v1/admin/files?request_id={created['id']}&kind=deliverable",
@@ -271,17 +272,21 @@ def test_deliverable_upload_notifies_client_and_publishes_live_event(client):
     )
     assert uploaded.status_code == 201, uploaded.text
 
+    # Unapproved deliverables are filtered out of every client file list, so
+    # announcing them on the client channel would point at a file the client
+    # cannot open. Only staff hear about the upload.
     events = [e for e in _events(client, client_token, client_before)["events"]
               if e["request_id"] == created["id"]]
-    assert [e["type"] for e in events] == ["file.ready"]
-    assert events[0]["payload"]["filename"] == "final-report.pdf"
-    assert events[0]["payload"]["file_kind"] == "deliverable"
-    assert not SENSITIVE_KEYS & events[0]["payload"].keys()
-
+    assert events == []
     notes = client.get("/api/v1/client/notifications", headers=auth(client_token)).json()
-    assert any(n["title"] == "New file ready to download"
-               and "final-report.pdf" in n["body"]
-               and "download" in n["body"].lower() for n in notes)
+    assert not any("final-report.pdf" in n["body"] for n in notes)
+
+    admin_events = [e for e in _events(client, admin_token, admin_before)["events"]
+                    if e["request_id"] == created["id"]]
+    assert [e["type"] for e in admin_events] == ["file.ready"]
+    assert admin_events[0]["payload"]["filename"] == "final-report.pdf"
+    assert admin_events[0]["payload"]["file_kind"] == "deliverable"
+    assert not SENSITIVE_KEYS & admin_events[0]["payload"].keys()
 
 
 def test_deliverable_approval_notifies_client_to_download(client):
