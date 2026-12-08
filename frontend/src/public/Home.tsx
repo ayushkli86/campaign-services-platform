@@ -10,6 +10,8 @@ import SpotlightCard from "../components/SpotlightCard";
 import PublicHero from "../components/PublicHero";
 import ShiningButton from "../components/animata/button/shining-button";
 
+const DEFAULT_PUBLIC_TAGLINE = "Digital services, delivered with care";
+
 const serviceVisuals: Record<string, {
   icon: keyof typeof animatedIcons;
   image: string;
@@ -114,7 +116,8 @@ export default function Home() {
   return (
     <div className="overflow-hidden bg-white text-ink">
       {/* Custom editorial hero with a lightweight ambient motion field. */}
-      <PublicHero heading={settings.data?.tagline || "Make your next move matter."} />
+      {/* Match the API/bootstrap tagline so the hero never flashes stale fallback copy. */}
+      <PublicHero heading={settings.data?.tagline || DEFAULT_PUBLIC_TAGLINE} />
 
       {/* Trust / value strip */}
       <section className="relative border-b border-[#e4ece6] bg-white">
