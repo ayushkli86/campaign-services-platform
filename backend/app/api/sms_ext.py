@@ -38,6 +38,13 @@ class ReconcileIn(BaseModel):
     status: str = Field(default="delivery_confirmed", pattern="^(delivery_confirmed|delivery_failed|partially_delivered)$")
 
 
+class TestSmsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recipient: str = Field(min_length=7, max_length=30)
+    message_text: str = Field(min_length=1, max_length=5000)
+
+
 def _client_campaign(db, campaign_id, user_id):
     c = db.get(SMSCampaign, campaign_id)
     req = db.get(ServiceRequest, c.request_id) if c else None
@@ -72,6 +79,31 @@ def _campaign_out(c):
 @router.post("/client/sms/validate")
 def validate_sms(data: SMSValidateIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return estimate_sms(db, data.message_text, data.recipients)
+
+
+@router.post("/admin/sms/test")
+async def send_test_sms(data: TestSmsIn, db: Session = Depends(get_db),
+                        user: User = Depends(require_roles("admin", "super_admin"))):
+    """Send one explicitly requested test message to one validated number."""
+    recipient = normalize_nepali_phone(data.recipient)
+    if not recipient:
+        raise HTTPException(400, "Enter a valid Nepali mobile number")
+    if not data.message_text.strip():
+        raise HTTPException(400, "Message cannot be empty")
+    try:
+        from app.aakashsms import AakashSMS
+        provider = AakashSMS.from_db(db)
+        result = await provider.send([recipient], data.message_text)
+    except Exception:
+        # Do not expose provider payloads, tokens, or gateway internals to the UI.
+        record(db, user, "sms_test_failed", "sms_test", 0,
+               "", f"recipient ending {recipient[-4:]}", "failed")
+        db.commit()
+        raise HTTPException(502, "Test SMS submission failed. Check gateway configuration and provider status.")
+    record(db, user, "sms_test_submitted", "sms_test", 0,
+           "", f"recipient ending {recipient[-4:]}")
+    db.commit()
+    return {"status": "submitted", "note": "Test message submitted to the provider. Delivery is not confirmed."}
 
 
 def _recipient_rows(db, campaign_id):

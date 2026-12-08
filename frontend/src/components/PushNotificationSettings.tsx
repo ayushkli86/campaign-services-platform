@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { BellRing, BellOff, LoaderCircle } from "lucide-react";
+import { BellRing, BellOff } from "lucide-react";
+import ParticleButton from "./kokonutui/particle-button";
 import { api, errorMessage } from "../lib/api";
 
 type PushConfig = { enabled: boolean; public_key: string };
@@ -52,10 +53,11 @@ export function PushNotificationSettings() {
       const result = await Notification.requestPermission();
       setPermission(result);
       if (result !== "granted") {
-        setMessage(result === "denied"
+        const reason = result === "denied"
           ? "Notifications are blocked in browser settings. Allow them there, then try again."
-          : "Notification permission was not granted.");
-        return;
+          : "Notification permission was not granted.";
+        setMessage(reason);
+        throw new Error(reason);
       }
       const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       await navigator.serviceWorker.ready;
@@ -71,6 +73,7 @@ export function PushNotificationSettings() {
       setMessage("Phone notifications are enabled on this device.");
     } catch (error) {
       setMessage(errorMessage(error));
+      throw error;
     } finally {
       setBusy(false);
     }
@@ -91,6 +94,7 @@ export function PushNotificationSettings() {
       setMessage("Phone notifications are disabled on this device.");
     } catch (error) {
       setMessage(errorMessage(error));
+      throw error;
     } finally {
       setBusy(false);
     }
@@ -109,14 +113,19 @@ export function PushNotificationSettings() {
           </div>
         </div>
         {supported && config?.enabled && (
-          <button
+          <ParticleButton
             type="button"
-            className="cs-btn-secondary shrink-0 px-3 py-1.5 text-xs"
+            size="sm"
+            variant="secondary"
+            className="shrink-0 rounded-xl px-3 py-1.5 text-xs"
             disabled={busy}
-            onClick={() => void (subscribed ? disable() : enable())}
+            onClick={() => subscribed ? disable() : enable()}
+            pendingLabel={subscribed ? "Turning off" : "Enabling"}
+            successLabel={subscribed ? "Disabled" : "Enabled"}
+            errorLabel="Try again"
           >
-            {busy ? <LoaderCircle size={14} className="animate-spin" /> : subscribed ? "Turn off" : "Enable"}
-          </button>
+            {subscribed ? "Turn off" : "Enable"}
+          </ParticleButton>
         )}
       </div>
       {message && <p role="status" className="mt-2 text-[11px] text-muted">{message}</p>}

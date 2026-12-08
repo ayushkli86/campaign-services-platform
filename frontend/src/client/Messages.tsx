@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -15,6 +16,7 @@ const schema = z.object({ body: z.string().min(1, "Enter a message").max(5000) }
 type Values = z.infer<typeof schema>;
 
 export default function ClientMessages() {
+  const reduceMotion = useReducedMotion();
   const toast = useToast();
   const projects = useApiQuery<Project[]>(["client", "projects"], "/client/projects");
   const [requestId, setRequestId] = useState<number | "">("");
@@ -52,6 +54,7 @@ export default function ClientMessages() {
         description="Conversation with the project team. Internal team notes are never shown here."
       />
       <div className="grid gap-5 xl:grid-cols-[0.8fr_1.6fr]">
+        <motion.div initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28 }}>
         <SectionCard title="Projects" description="Choose a project" padded={false} className="h-fit">
           {projects.isPending ? (
             <p className="px-5 py-6 text-sm text-muted">Loading projects…</p>
@@ -62,7 +65,7 @@ export default function ClientMessages() {
               {projects.data!.map((project) => {
                 const active = project.id === requestId;
                 return (
-                  <li key={project.id}>
+                  <motion.li key={project.id} initial={reduceMotion ? false : { opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}>
                     <button
                       type="button"
                       onClick={() => setRequestId(project.id)}
@@ -75,13 +78,15 @@ export default function ClientMessages() {
                       <p className={`mt-1 truncate text-sm ${active ? "font-semibold text-ink" : "text-ink"}`}>{project.title}</p>
                       <p className="mt-0.5 text-xs text-muted">{label(project.service_type)}</p>
                     </button>
-                  </li>
+                  </motion.li>
                 );
               })}
             </ul>
           )}
         </SectionCard>
+        </motion.div>
 
+        <motion.div initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : 0.05 }}>
         <SectionCard
           title={selected ? selected.title : "Conversation"}
           description={selected ? `${selected.public_id} · ${label(selected.service_type)}` : "Select a project to view messages"}
@@ -105,7 +110,7 @@ export default function ClientMessages() {
                       {visible.map((row) => {
                         const mine = row.sender?.role === "client";
                         return (
-                          <div key={row.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                          <motion.div key={row.id} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                             <div
                               className={`max-w-[85%] rounded-lg px-3.5 py-2.5 text-sm ${
                                 mine ? "bg-brand-600 text-white" : "border border-line bg-slate-50 text-ink"
@@ -116,7 +121,7 @@ export default function ClientMessages() {
                               </p>
                               <p className="mt-1 whitespace-pre-wrap leading-relaxed">{row.body}</p>
                             </div>
-                          </div>
+                          </motion.div>
                         );
                       })}
                     </div>
@@ -151,6 +156,7 @@ export default function ClientMessages() {
             </div>
           </form>
         </SectionCard>
+        </motion.div>
       </div>
     </>
   );

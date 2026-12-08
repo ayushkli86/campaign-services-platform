@@ -9,6 +9,7 @@ import type { StaffUser } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { ConfirmDialog, DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 
 const schema = z.object({
   name: z.string().min(2, "Enter a name").max(160),
@@ -52,7 +53,7 @@ export default function AdminStaff() {
         eyebrow="Operations center"
         title="Staff"
         description="Team accounts and their service assignments. Role changes are enforced by the backend."
-        actions={<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "Add staff"}</button>}
+        actions={<GradientButton className="h-10 rounded-xl px-4 text-sm" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "Add staff"}</GradientButton>}
       />
       {showForm && (
         <form className="cs-panel mb-5 grid gap-5 p-5 sm:grid-cols-2 sm:p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
@@ -68,7 +69,7 @@ export default function AdminStaff() {
           </Field>
           <Field label="Phone" error={form.formState.errors.phone?.message}><input className="cs-input" {...form.register("phone")} /></Field>
           <Field label="Service types" error={form.formState.errors.service_types?.message} hint="Comma-separated service types."><input className="cs-input" {...form.register("service_types")} /></Field>
-          <button className="cs-btn-primary sm:col-span-2" type="submit" disabled={create.isPending}>Create staff account</button>
+          <GradientButton className="h-10 rounded-xl px-4 text-sm sm:col-span-2" type="submit" disabled={create.isPending}>Create staff account</GradientButton>
         </form>
       )}
       <div className="cs-panel">
@@ -115,7 +116,7 @@ export default function AdminStaff() {
                   cell: (row) => row.is_active ? (
                     <button className="text-sm font-semibold text-danger hover:underline" type="button" onClick={() => setDeactivate(row)}>Deactivate</button>
                   ) : (
-                    <button className="cs-btn-ghost" type="button" onClick={() => update.mutate({ id: row.id, patch: { is_active: true } })}>Reactivate</button>
+                    <GradientButton className="h-9 rounded-lg px-3 text-xs" type="button" onClick={() => update.mutate({ id: row.id, patch: { is_active: true } })}>Reactivate</GradientButton>
                   ),
                 },
                 { key: "created", header: "Created", hideBelow: "md", cell: (row) => dateText(row.created_at) },

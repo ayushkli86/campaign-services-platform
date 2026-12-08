@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="70" y1="50" x2="1120" y2="760" gradientUnits="userSpaceOnUse"><stop stop-color="#F5F1FF"/><stop offset=".52" stop-color="#EAF3FF"/><stop offset="1" stop-color="#DDF8EF"/></linearGradient>
+    <linearGradient id="screen" x1="400" y1="430" x2="820" y2="690" gradientUnits="userSpaceOnUse"><stop stop-color="#19275B"/><stop offset="1" stop-color="#6446DB"/></linearGradient>
+    <linearGradient id="shirtA" x1="260" y1="320" x2="470" y2="710" gradientUnits="userSpaceOnUse"><stop stop-color="#6B8BEF"/><stop offset="1" stop-color="#3153A6"/></linearGradient>
+    <linearGradient id="shirtB" x1="650" y1="300" x2="870" y2="720" gradientUnits="userSpaceOnUse"><stop stop-color="#7C68E8"/><stop offset="1" stop-color="#4535A5"/></linearGradient>
+  </defs>
+  <rect width="1200" height="800" rx="44" fill="url(#bg)"/><circle cx="980" cy="130" r="180" fill="#B8A6FF" opacity=".22"/><circle cx="180" cy="680" r="200" fill="#8CE8C5" opacity=".22"/>
+  <rect x="150" y="100" width="900" height="570" rx="34" fill="#FFFFFF" opacity=".55"/><rect x="205" y="145" width="790" height="480" rx="26" fill="#FFFFFF" opacity=".55"/>
+  <rect x="430" y="465" width="420" height="210" rx="22" fill="#B5C4E4"/><rect x="450" y="485" width="380" height="165" rx="12" fill="url(#screen)"/><path d="M475 610L565 555L635 580L725 520L805 560" stroke="#62E0C1" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><rect x="495" y="515" width="95" height="9" rx="4.5" fill="#FFFFFF" opacity=".55"/>
+  <path d="M370 675H910L955 715C963 723 958 735 946 735H332C320 735 315 723 323 715L370 675Z" fill="#E9EFFB" stroke="#A8B8D6" stroke-width="4"/>
+  <g><path d="M215 390C215 315 270 260 345 260C420 260 475 315 475 390V590H215V390Z" fill="url(#shirtA)"/><circle cx="345" cy="245" r="76" fill="#C98E70"/><path d="M270 235C270 160 320 125 385 150C425 165 442 205 418 250C400 210 365 200 330 210C305 220 290 240 270 255V235Z" fill="#202A47"/><path d="M275 390C295 355 320 345 345 345C370 345 400 360 418 390" stroke="#DDE6FF" stroke-width="10" stroke-linecap="round"/></g>
+  <g><path d="M710 385C710 310 765 255 840 255C915 255 970 310 970 385V600H710V385Z" fill="url(#shirtB)"/><circle cx="840" cy="240" r="76" fill="#D9A17E"/><path d="M765 225C770 155 815 125 875 145C925 165 935 210 915 255C895 215 865 195 825 205C800 210 785 230 765 250V225Z" fill="#20243D"/><path d="M770 385C790 350 815 340 840 340C865 340 895 355 913 385" stroke="#E6E0FF" stroke-width="10" stroke-linecap="round"/></g>
+  <g><path d="M455 420C455 350 505 300 575 300C645 300 695 350 695 420V610H455V420Z" fill="#2F9D83"/><circle cx="575" cy="290" r="72" fill="#E0B08A"/><path d="M505 280C500 215 545 175 605 185C660 195 675 240 650 300C630 260 600 245 565 255C540 265 520 285 505 300V280Z" fill="#342B43"/><path d="M510 420C530 385 550 375 575 375C600 375 625 390 640 420" stroke="#D9FFF2" stroke-width="10" stroke-linecap="round"/></g>
+  <rect x="90" y="170" width="120" height="120" rx="30" fill="#FFFFFF" opacity=".9"/><path d="M130 230L150 250L185 205" stroke="#24B88E" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="960" y="560" width="150" height="110" rx="24" fill="#FFFFFF" opacity=".9"/><circle cx="1010" cy="615" r="18" fill="#8C68F2"/><circle cx="1060" cy="615" r="18" fill="#24CFA4"/><path d="M990 642H1080" stroke="#B6C4DD" stroke-width="7" stroke-linecap="round"/>
+</svg>

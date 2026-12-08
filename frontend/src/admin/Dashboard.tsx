@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
   ArrowRight,
@@ -44,6 +45,7 @@ const STATUS_ORDER = [
 ];
 
 function CountRow({ name, value, max, to }: { name: string; value: number; max: number; to: string }) {
+  const reduceMotion = useReducedMotion();
   const width = max > 0 ? Math.max(4, Math.round((value / max) * 100)) : 0;
   return (
     <Link
@@ -52,7 +54,7 @@ function CountRow({ name, value, max, to }: { name: string; value: number; max: 
     >
       <span className="w-32 shrink-0 truncate font-medium group-hover:text-brand-700">{name}</span>
       <span className="h-2 flex-1 overflow-hidden rounded-full bg-brand-50">
-        <span className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${width}%` }} />
+        <motion.span initial={reduceMotion ? false : { width: 0 }} animate={{ width: `${width}%` }} transition={{ duration: reduceMotion ? 0 : 0.55, ease: "easeOut" }} className="block h-full rounded-full bg-brand-500" />
       </span>
       <strong className="w-8 shrink-0 text-right tabular-nums">{value}</strong>
     </Link>

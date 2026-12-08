@@ -32,6 +32,9 @@ function canImport(id: number, batches?: SmsCampaign[] | null, queue?: SmsCampai
 
 export default function SmsQueue() {
   const toast = useToast();
+  const [testPhone, setTestPhone] = useState("");
+  const [testMessage, setTestMessage] = useState("");
+  const [calculatorMessage, setCalculatorMessage] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const queue = useApiQuery<SmsCampaign[]>(["admin", "sms", "queue"], "/admin/sms-queue", undefined, true, true);
@@ -39,6 +42,17 @@ export default function SmsQueue() {
   const credits = useApiQuery<SmsProviderStatus>(["admin", "sms", "credits"], "/admin/aakashsms/credits");
   const recipients = useApiQuery<SmsRecipient[]>(
     ["admin", "sms", "recipients", selected], "/admin/sms-campaigns/" + selected + "/recipients", undefined, selected !== null,
+  );
+  const testMutation = useApiMutation<{ status: string; note: string }, { recipient: string; message_text: string }>(
+    (values) => api.post("/admin/sms/test", values),
+    {
+      onSuccess: (result) => toast.push(result.note),
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+  const estimateMutation = useApiMutation<import("../lib/types").SmsEstimate, string>(
+    (message_text) => api.post("/client/sms/validate", { message_text, recipients: ["9841234567"] }),
+    { onError: (error) => toast.push(errorMessage(error), "error") },
   );
   const selectedCampaign = batches.data?.find((row) => row.id === selected)
     || queue.data?.find((row) => row.id === selected);
@@ -102,7 +116,30 @@ export default function SmsQueue() {
 
   return (
     <>
-      <PageHeader eyebrow="Operations center" title="Bulk SMS queue" description="Approval and sending are separate actions. Only administrators can send." />
+      <PageHeader eyebrow="Operations center" title="Bulk SMS studio" description="Test a message, calculate its cost and manage campaigns from one workspace. Bulk sending remains approval-controlled." />
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <a href="#sms-test" className="cs-panel flex items-center gap-3 p-4 transition hover:border-brand-400 hover:shadow-sm"><span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-lg text-brand-700">↗</span><span><strong className="block text-sm">Test SMS</strong><span className="text-xs text-muted">Send one message to your phone</span></span></a>
+        <a href="#sms-calculator" className="cs-panel flex items-center gap-3 p-4 transition hover:border-brand-400 hover:shadow-sm"><span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-lg text-brand-700">⌗</span><span><strong className="block text-sm">Cost calculator</strong><span className="text-xs text-muted">Estimate segments and NPR cost</span></span></a>
+        <a href="#sms-campaigns" className="cs-panel flex items-center gap-3 p-4 transition hover:border-brand-400 hover:shadow-sm"><span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-lg text-brand-700">▤</span><span><strong className="block text-sm">Campaigns</strong><span className="text-xs text-muted">Review and manage bulk sends</span></span></a>
+      </div>
+      <div className="mb-5 grid gap-5 xl:grid-cols-2">
+        <section id="sms-test" className="cs-panel scroll-mt-5 p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3"><div><p className="cs-label">Single recipient · live provider</p><h2 className="mt-1 font-display text-lg font-bold">Test your SMS</h2><p className="mt-1 text-sm text-muted">Send a preview to your own phone before preparing a campaign.</p></div><span className="rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700">1 number only</span></div>
+          <form className="mt-5 space-y-3" onSubmit={(event) => { event.preventDefault(); testMutation.mutate({ recipient: testPhone, message_text: testMessage }); }}>
+            <label className="grid gap-1"><span className="cs-label">Your mobile number</span><input className="cs-input" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={testPhone} onChange={(event) => setTestPhone(event.target.value)} required minLength={7} maxLength={30} /></label>
+            <label className="grid gap-1"><span className="cs-label">Message text</span><textarea className="cs-input min-h-28" maxLength={5000} placeholder="Write the exact SMS you want to test…" value={testMessage} onChange={(event) => setTestMessage(event.target.value)} required /></label>
+            <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-muted">{testMessage.length} characters · charged by your SMS provider</span><button className="cs-btn-primary" type="submit" disabled={testMutation.isPending || !testPhone.trim() || !testMessage.trim()}>{testMutation.isPending ? "Submitting test…" : "Send test SMS"}</button></div>
+          </form>
+          <p className="mt-3 rounded-lg bg-surface-subtle p-3 text-xs text-muted">This sends one real SMS and may incur provider charges. Provider acceptance does not guarantee delivery. It does not create or send a bulk campaign.</p>
+        </section>
+        <section id="sms-calculator" className="cs-panel scroll-mt-5 p-5 sm:p-6">
+          <p className="cs-label">Instant estimate · configured rates</p><h2 className="mt-1 font-display text-lg font-bold">SMS cost calculator</h2><p className="mt-1 text-sm text-muted">Check GSM or Nepali Unicode message length and the estimated price for one recipient.</p>
+          <label className="mt-5 grid gap-1"><span className="cs-label">Message to calculate</span><textarea className="cs-input min-h-28" maxLength={5000} placeholder="Paste or type your SMS here…" value={calculatorMessage} onChange={(event) => setCalculatorMessage(event.target.value)} /></label>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-muted">{calculatorMessage.length} characters</span><button type="button" className="cs-btn-secondary" disabled={estimateMutation.isPending || !calculatorMessage.trim()} onClick={() => estimateMutation.mutate(calculatorMessage)}>{estimateMutation.isPending ? "Calculating…" : "Calculate SMS cost"}</button></div>
+          {estimateMutation.data && <div className="mt-4"><SmsEstimatePanel estimate={estimateMutation.data} title="One-recipient estimate" note="Uses the current server-configured rate, fee and tax. The estimate is for one recipient; provider charges may differ." /></div>}
+          {!estimateMutation.data && <p className="mt-4 rounded-lg bg-surface-subtle p-3 text-xs text-muted">Rates are managed in Admin → Settings. Unicode Nepali messages generally use fewer characters per SMS segment than GSM-7 messages.</p>}
+        </section>
+      </div>
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <div className="cs-panel p-5">
           <p className="cs-label">Provider status</p>
@@ -121,7 +158,7 @@ export default function SmsQueue() {
         </QueryPanel>
       </div>
 
-      <section className="cs-panel">
+      <section id="sms-campaigns" className="cs-panel scroll-mt-5">
         <div className="border-b border-line px-5 py-4"><h2 className="font-display font-bold">Campaigns</h2></div>
         <QueryPanel query={queue} empty={<EmptyState title="No campaigns awaiting action" description="Submitted SMS campaigns will appear here for review." />}>
           {(rows) => (

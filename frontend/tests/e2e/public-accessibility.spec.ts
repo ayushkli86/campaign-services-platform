@@ -29,6 +29,8 @@ test("mobile navigation opens, supports Escape, and restores focus", async ({ pa
   const navigation = page.getByRole("navigation", { name: "Mobile navigation" });
   await expect(navigation).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeFocused();
+  await expect(navigation.getByRole("link", { name: "Get started", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
   await expect(navigation).toBeHidden();

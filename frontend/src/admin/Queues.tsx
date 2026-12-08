@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useReducedMotion } from "motion/react";
+import { animatedIcons } from "../components/animated-icons";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -22,17 +24,36 @@ export const queueLinks = [
 ];
 
 export function AllQueues() {
+  const reduceMotion = useReducedMotion();
+  const iconForQueue = (type: string) => {
+    if (type === "video_editing") return animatedIcons.workflow;
+    if (type === "social_media") return animatedIcons.messages;
+    if (type === "advertising") return animatedIcons.megaphone;
+    if (type === "photo_editing") return animatedIcons.image;
+    if (type === "graphic_design") return animatedIcons.briefcase;
+    return animatedIcons.folder;
+  };
+
   return (
     <>
       <PageHeader eyebrow="Work" title="Service queues" description="Filtered views of the central request system. Use these when you need to focus on one service type. Bulk SMS has its own approval workflow." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {queueLinks.map((item) => (
-          <Link key={item.to} to={item.to} className="cs-card-link">
-            <h2 className="font-display text-lg font-bold">{item.label}</h2>
-            <p className="mt-2 text-sm text-muted">Open the live queue →</p>
-          </Link>
-        ))}
+        {queueLinks.map((item) => {
+          const Icon = iconForQueue(item.type);
+          return (
+            <Link key={item.to} to={item.to} className="cs-card-link">
+              <span className="mb-3 inline-flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                <Icon size={20} isAnimated={!reduceMotion} />
+              </span>
+              <h2 className="font-display text-lg font-bold">{item.label}</h2>
+              <p className="mt-2 text-sm text-muted">Open the live queue →</p>
+            </Link>
+          );
+        })}
         <Link to="/admin/sms-queue" className="cs-card-link">
+          <span className="mb-3 inline-flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <animatedIcons.megaphone size={20} isAnimated={!reduceMotion} />
+          </span>
           <h2 className="font-display text-lg font-bold">Bulk SMS</h2>
           <p className="mt-2 text-sm text-muted">Validation, approval and explicitly confirmed sending →</p>
         </Link>

@@ -8,7 +8,8 @@ import type { PortfolioItem, ServiceItem } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { EmptyState } from "../components/ui";
 import { usePageMeta } from "../lib/pageMeta";
-import { btnGhostDark, btnPrimaryDark, CtaBand, PageHero, SectionHeading } from "../components/PublicSections";
+import ShiningButton from "../components/animata/button/shining-button";
+import { btnGhostDark, CtaBand, PageHero, SectionHeading } from "../components/PublicSections";
 
 const servicePresentation: Record<string, {
   icon: typeof MessageSquare;
@@ -117,10 +118,13 @@ export default function Services() {
     <div className="overflow-hidden bg-white text-ink">
       <PageHero
         eyebrow="Our services"
-        title={<>The right support <span className="text-emerald-300">for every brief.</span></>}
+        title={<>Creative services <span className="text-emerald-300">for every brief.</span></>}
+        animationText="Creative services for every brief."
+        animationAccent="for every brief."
+        image="/images/photo-1561070791-2526d30994b5.jpg"
         description="Explore our creative and communication services. Each service has its own request flow, so your requirements reach the right team."
       >
-        <Link to="/login" className={btnPrimaryDark}>Request a service <ArrowUpRight size={17} /></Link>
+        <ShiningButton to="/login" text="Request a service" className="h-[52px] px-6 text-sm" />
         <Link to="/pricing" className={btnGhostDark}>How pricing works <ArrowRight size={16} /></Link>
       </PageHero>
 
@@ -233,7 +237,7 @@ export function ServiceDetail() {
                   </div>
                 )}
               >
-                <Link to="/login" className={btnPrimaryDark}>Sign in to request <ArrowUpRight size={17} /></Link>
+                <ShiningButton to="/login" text="Sign in to request" className="h-[52px] px-6 text-sm" />
                 <Link to="/contact" className={btnGhostDark}>Ask a question <ArrowRight size={16} /></Link>
               </PageHero>
 
@@ -244,7 +248,7 @@ export function ServiceDetail() {
                     <article key={title} className="flex h-full flex-col rounded-[20px] border border-line bg-white p-6 shadow-[0_3px_14px_rgba(18,60,53,.045)]">
                       <div className="flex items-center justify-between">
                         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-700"><StepIcon size={21} strokeWidth={1.8} /></span>
-                        <span className="font-display text-3xl font-black tracking-[-.06em] text-emerald-700/20">0{index + 1}</span>
+                        <span aria-hidden="true" className="font-display text-3xl font-black tracking-[-.06em] text-emerald-800">0{index + 1}</span>
                       </div>
                       <h3 className="mt-6 font-display text-lg font-bold leading-snug tracking-tight text-[#183b30]">{title}</h3>
                       <p className="mt-2 flex-1 text-sm leading-7 text-muted">{body}</p>

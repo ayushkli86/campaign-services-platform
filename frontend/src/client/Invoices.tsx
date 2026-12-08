@@ -1,10 +1,13 @@
 import { Link, useParams } from "react-router-dom";
+import { useMemo } from "react";
 import { ArrowLeft, CalendarDays, FileText, Receipt, Wallet } from "lucide-react";
 import { useApiQuery } from "../lib/query";
 import { dateText, money } from "../lib/format";
 import type { Invoice } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
-import { DataTable, EmptyState, isOverdue, OverdueBadge, PageHeader, SectionCard, StatCard, StatusBadge } from "../components/ui";
+import AppleActivityCard, { type ActivityData } from "../components/kokonutui/apple-activity-card";
+import MetricCard, { type MetricPoint } from "../components/kokonutui/metric-card";
+import { DataTable, EmptyState, isOverdue, OverdueBadge, PageHeader, SectionCard, StatusBadge } from "../components/ui";
 
 export default function ClientInvoices() {
   const invoices = useApiQuery<Invoice[]>(["client", "invoices"], "/client/invoices");
@@ -13,6 +16,32 @@ export default function ClientInvoices() {
   const billed = rows.reduce((total, row) => total + Number(row.total || 0), 0);
   const paid = rows.reduce((total, row) => total + Number(row.amount_paid || 0), 0);
   const outstanding = rows.reduce((total, row) => total + Number(row.balance || 0), 0);
+  const invoicePeriod = useMemo(() => {
+    const today = new Date();
+    const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+    const issueDates = rows.map((row) => row.issue_date?.slice(0, 10)).filter((date): date is string => Boolean(date));
+    const earliest = issueDates.length ? Math.min(...issueDates.map((date) => Date.parse(`${date}T00:00:00Z`))) : end.getTime();
+    const days = Math.max(7, Math.floor((end.getTime() - earliest) / 86_400_000) + 1);
+    const daily = new Map<string, [number, number]>();
+    rows.forEach((row) => {
+      const date = row.issue_date?.slice(0, 10);
+      if (!date) return;
+      const parts = daily.get(date) ?? [0, 0];
+      parts[0] += Number(row.amount_paid || 0);
+      parts[1] += Math.max(0, Number(row.balance || 0));
+      daily.set(date, parts);
+    });
+    const data: MetricPoint[] = Array.from({ length: days * 2 }, (_, index) => {
+      const date = new Date(end.getTime() - (days * 2 - index - 1) * 86_400_000).toISOString().slice(0, 10);
+      return { date, parts: daily.get(date) ?? [0, 0] };
+    });
+    return { days, data };
+  }, [rows]);
+  const invoiceActivities: ActivityData[] = [
+    { label: "PAID", color: "#059669", colorEnd: "#34D399", size: 208, current: rows.filter((row) => Number(row.balance) <= 0).length, target: rows.length, unit: "INV" },
+    { label: "OPEN", color: "#D97706", colorEnd: "#FBBF24", size: 164, current: rows.filter((row) => Number(row.balance) > 0).length, target: rows.length, unit: "INV" },
+    { label: "OVERDUE", color: "#E11D48", colorEnd: "#FB7185", size: 120, current: rows.filter((row) => isOverdue(row.due_date)).length, target: rows.length, unit: "INV" },
+  ];
 
   return (
     <>
@@ -34,14 +63,28 @@ export default function ClientInvoices() {
       >
         {() => (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard label="Total billed" value={money(billed, currency)} hint={`${rows.length} invoice${rows.length === 1 ? "" : "s"}`} />
-              <StatCard label="Paid to date" value={money(paid, currency)} hint="Recorded payments" />
-              <StatCard
-                label="Outstanding"
-                value={<span className={outstanding > 0 ? "text-danger" : ""}>{money(outstanding, currency)}</span>}
-                hint={outstanding > 0 ? "Balance remaining" : "Nothing due"}
+            <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
+              <MetricCard
+                label="Invoice value"
+                segments={["Paid", "Outstanding"]}
+                data={invoicePeriod.data}
+                periods={[invoicePeriod.days]}
+                defaultPeriod={invoicePeriod.days}
+                format="currency"
+                currency={currency}
+                events={[]}
+                className="max-w-none rounded-2xl border-line p-5 shadow-panel"
               />
+              <AppleActivityCard
+                title="Invoice status"
+                activities={invoiceActivities}
+                className="max-w-none rounded-2xl border border-line bg-white p-5 shadow-panel"
+              />
+            </div>
+            <div className="mt-4 grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-panel sm:grid-cols-3">
+              <div><p className="text-xs text-muted">Total billed</p><p className="mt-1 font-display text-lg font-bold tabular-nums">{money(billed, currency)}</p></div>
+              <div><p className="text-xs text-muted">Paid to date</p><p className="mt-1 font-display text-lg font-bold tabular-nums text-emerald-700">{money(paid, currency)}</p></div>
+              <div><p className="text-xs text-muted">Outstanding</p><p className={`mt-1 font-display text-lg font-bold tabular-nums ${outstanding > 0 ? "text-danger" : "text-ink"}`}>{money(outstanding, currency)}</p></div>
             </div>
 
             <SectionCard className="mt-5" title="All invoices" description="Select an invoice to see the itemised breakdown" padded={false}>

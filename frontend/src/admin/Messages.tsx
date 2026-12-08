@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -15,6 +16,7 @@ const schema = z.object({ body: z.string().min(1, "Enter a message").max(10000),
 type Values = z.infer<typeof schema>;
 
 export default function AdminMessages() {
+  const reduceMotion = useReducedMotion();
   const toast = useToast();
   const { user } = useAuth();
   const canBroadcast = user?.role === "admin" || user?.role === "super_admin" || user?.role === "manager";
@@ -53,7 +55,7 @@ export default function AdminMessages() {
   return (
       <>
       <PageHeader eyebrow="Operations center" title="Messages & alerts" description="Send project messages, staff-only notes, or an in-app alert to every active client." />
-      {canBroadcast && <section className="cs-panel mb-5 overflow-hidden">
+      {canBroadcast && <motion.section initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28 }} className="cs-panel mb-5 overflow-hidden">
         <div className="border-b border-line bg-gradient-to-r from-brand-50 to-white px-5 py-4 sm:px-6">
           <p className="text-xs font-bold uppercase tracking-[.16em] text-brand-700">Client communications</p>
           <h2 className="mt-1 font-display text-lg font-bold text-ink">Broadcast an alert</h2>
@@ -85,36 +87,36 @@ export default function AdminMessages() {
             </button>
           </div>
         </form>
-      </section>}
-      <div className="cs-panel max-w-xl p-5 sm:p-6">
+      </motion.section>}
+      <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.25, delay: reduceMotion ? 0 : 0.04 }} className="cs-panel max-w-xl p-5 sm:p-6">
         <Field label="Project" hint="Internal notes marked below are never visible in client views.">
           <select className="cs-input" value={requestId} onChange={(event) => setRequestId(event.target.value ? Number(event.target.value) : "")}>
             <option value="">Choose a project</option>
             {projects.data?.map((project) => <option key={project.id} value={project.id}>{project.public_id} · {project.title}</option>)}
           </select>
         </Field>
-      </div>
+      </motion.div>
       {!requestId ? (
         <div className="cs-panel mt-5"><EmptyState title="Select a project" description="Messages for the selected project will appear here." /></div>
       ) : (
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_0.6fr]">
-          <section className="cs-panel p-5 sm:p-6">
+          <motion.section initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28 }} className="cs-panel p-5 sm:p-6">
             <h2 className="font-display font-bold">Conversation</h2>
             <QueryPanel query={messages} empty={<EmptyState title="No messages yet" description="There are no messages for this project." />}>
               {(rows) => (
                 <div className="mt-4 grid gap-3">
                   {rows.map((row) => (
-                    <article key={row.id} className={`rounded border p-3 ${row.is_internal ? "border-amber-200 bg-amber-50" : "border-line"}`}>
+                    <motion.article key={row.id} initial={reduceMotion ? false : { opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.2 }} className={`rounded border p-3 ${row.is_internal ? "border-amber-200 bg-amber-50" : "border-line"}`}>
                       <p className="text-xs text-muted">{row.sender?.name || "Unknown"} · {dateText(row.created_at)}</p>
                       {row.is_internal && <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Internal — client cannot see this</p>}
                       <p className="mt-1 whitespace-pre-wrap text-sm">{row.body}</p>
-                    </article>
+                    </motion.article>
                   ))}
                 </div>
               )}
             </QueryPanel>
-          </section>
-          <form className="cs-panel h-fit space-y-3 p-5" onSubmit={form.handleSubmit((values) => send.mutate(values))}>
+          </motion.section>
+          <motion.form initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28, delay: reduceMotion ? 0 : 0.06 }} className="cs-panel h-fit space-y-3 p-5" onSubmit={form.handleSubmit((values) => send.mutate(values))}>
             <h2 className="font-display font-bold">New message</h2>
             <textarea className="cs-input min-h-32" {...form.register("body")} />
             {form.formState.errors.body && <p className="text-xs text-danger">{form.formState.errors.body.message}</p>}
@@ -122,7 +124,7 @@ export default function AdminMessages() {
               <input type="checkbox" {...form.register("is_internal")} /> Internal note (staff only)
             </label>
             <button className="cs-btn-primary" type="submit" disabled={send.isPending}>Send</button>
-          </form>
+          </motion.form>
         </div>
       )}
     </>

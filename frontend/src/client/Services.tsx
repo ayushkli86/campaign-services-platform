@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -32,6 +33,7 @@ function visualFor(type: string) {
 }
 
 export default function ClientServices() {
+  const reduceMotion = useReducedMotion();
   const services = useApiQuery<ServiceItem[]>(["public", "services"], "/public/services");
   const [search, setSearch] = useState("");
 
@@ -94,11 +96,11 @@ export default function ClientServices() {
                   />
                 </div>
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <motion.div layout className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {rows.map((service) => {
                     const { icon: Icon, tone } = visualFor(service.type);
                     return (
-                      <article key={service.type} className="cs-panel flex flex-col p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-panel-hover">
+                      <motion.article key={service.type} layout initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} whileHover={reduceMotion ? undefined : { y: -3 }} transition={{ duration: reduceMotion ? 0 : 0.22 }} className="cs-panel flex flex-col p-6 transition-all duration-200 hover:border-brand-300 hover:shadow-panel-hover">
                         <span className={`flex h-10 w-10 items-center justify-center rounded-lg ring-1 ${tone}`}>
                           <Icon size={18} />
                         </span>
@@ -111,10 +113,10 @@ export default function ClientServices() {
                           Request this service
                           <ArrowRight size={14} />
                         </Link>
-                      </article>
+                      </motion.article>
                     );
                   })}
-                </div>
+                </motion.div>
               )}
             </>
           );

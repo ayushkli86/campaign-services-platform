@@ -1,0 +1,23 @@
+@property --border-trail-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes border-trail {
+  0% { --border-trail-angle: 0deg; }
+  100% { --border-trail-angle: 360deg; }
+}
+
+.animated-border-trail__glow {
+  animation-name: border-trail;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated-border-trail__glow {
+    animation: none;
+    background: none !important;
+  }
+}

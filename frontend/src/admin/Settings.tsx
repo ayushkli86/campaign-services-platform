@@ -5,6 +5,7 @@ import { z } from "zod";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 import { Field, PageHeader } from "../components/ui";
 import { QueryPanel } from "../components/QueryPanel";
 
@@ -60,7 +61,7 @@ export default function AdminSettings() {
                   />
                 </Field>
               ))}
-              <button className="cs-btn-primary" type="submit" disabled={save.isPending}>Save settings</button>
+              <GradientButton className="h-10 rounded-xl px-4 text-sm" type="submit" disabled={save.isPending}>Save settings</GradientButton>
             </form>
           );
         }}

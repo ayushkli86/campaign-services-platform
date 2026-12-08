@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { Link } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -8,6 +9,7 @@ import type { StaffUser } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { ConfirmDialog, DataTable, EmptyState, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { animatedIcons } from "../components/animated-icons";
 
 type WorkflowRow = {
   id: number;
@@ -47,6 +49,7 @@ const QUEUES = [
 ] as const;
 
 export default function Workflows() {
+  const reduceMotion = useReducedMotion();
   const toast = useToast();
   const { user } = useAuth();
   const canManage = user?.role === "admin" || user?.role === "super_admin" || user?.role === "manager";
@@ -130,7 +133,26 @@ export default function Workflows() {
                     <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link>
                   ),
                 },
-                { key: "title", header: "Request", cell: (row) => <><span className="font-semibold">{row.title}</span><br /><span className="text-xs text-muted">{row.client || "Client"}</span></> },
+                {
+                  key: "title",
+                  header: "Request",
+                  cell: (row) => {
+                    const ServiceIcon = row.service_type === "video_editing" ? animatedIcons.workflow
+                      : row.service_type === "social_media" ? animatedIcons.messages
+                      : row.service_type === "advertising" || row.service_type === "bulk_sms" ? animatedIcons.megaphone
+                      : row.service_type === "photo_editing" ? animatedIcons.image
+                      : row.service_type === "graphic_design" ? animatedIcons.briefcase
+                      : animatedIcons.folder;
+                    return (
+                      <div className="flex min-w-40 items-start gap-2.5">
+                        <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                          <ServiceIcon size={17} isAnimated={!reduceMotion} />
+                        </span>
+                        <span><span className="font-semibold">{row.title}</span><br /><span className="text-xs text-muted">{row.client || "Client"}</span></span>
+                      </div>
+                    );
+                  },
+                },
                 { key: "queue", header: "Routed queue", cell: (row) => row.queue },
                 { key: "status", header: "Stage", cell: (row) => <StatusBadge value={row.status} /> },
                 {

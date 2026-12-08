@@ -134,7 +134,7 @@ def test_email_outbox_dispatch_uses_generic_content_and_records_success(monkeypa
     assert len(sent) == 1
     recipient, subject, text_body, html_body = sent[0]
     assert recipient.endswith("@example.com")
-    assert subject == "A new update in Campaign Services"
+    assert subject == "A new update in Communication Portal"
     assert "Private" not in text_body
     assert "https://campaign.example.test/client/notifications" in text_body
     assert "https://campaign.example.test/client/notifications" in html_body

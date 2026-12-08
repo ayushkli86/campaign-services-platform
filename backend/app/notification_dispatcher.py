@@ -238,15 +238,15 @@ def _deliver(job_id: int, worker_id: str, webpush, webpush_exception) -> str:
         try:
             from app.email_delivery import send_transactional_email
             target = urljoin(settings.public_app_url.rstrip("/") + "/", payload["url"].lstrip("/"))
-            text_body = f"There is a new update in Campaign Services.\n\nSign in to view it: {target}"
+            text_body = f"There is a new update in Communication Portal.\n\nSign in to view it: {target}"
             safe_target = html.escape(target, quote=True)
             html_body = (
-                "<p>There is a new update in Campaign Services.</p>"
+                "<p>There is a new update in Communication Portal.</p>"
                 f'<p><a href="{safe_target}">Sign in to view the update</a></p>'
             )
             send_transactional_email(
                 delivery_data["recipient"],
-                "A new update in Campaign Services",
+                "A new update in Communication Portal",
                 text_body,
                 html_body,
             )

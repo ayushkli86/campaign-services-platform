@@ -1,4 +1,6 @@
 /** Shape-matched loading placeholders for public pages. */
+import { motion, useReducedMotion } from "motion/react";
+
 function Bar({ className = "" }: { className?: string }) {
   return <div className={`cs-skeleton rounded-md ${className}`} />;
 }
@@ -21,16 +23,18 @@ function CardSkeleton() {
 }
 
 export function CardsSkeleton({ count = 3 }: { count?: number }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6" aria-hidden="true">
-      {Array.from({ length: count }, (_, index) => <CardSkeleton key={index} />)}
-    </div>
+    <motion.div initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.2 }} className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6" aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => <motion.div key={index} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.2, delay: reduceMotion ? 0 : index * 0.05 }}><CardSkeleton /></motion.div>)}
+    </motion.div>
   );
 }
 
 export function ListSkeleton({ count = 3 }: { count?: number }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="mx-auto max-w-3xl space-y-6" aria-hidden="true">
+    <motion.div initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto max-w-3xl space-y-6" aria-hidden="true">
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="space-y-3 rounded-[20px] border border-line bg-white p-6 sm:p-8">
           <Bar className="h-3 w-28" />
@@ -39,13 +43,14 @@ export function ListSkeleton({ count = 3 }: { count?: number }) {
           <Bar className="h-3 w-5/6" />
         </div>
       ))}
-    </div>
+    </motion.div>
   );
 }
 
 export function PageSkeleton() {
+  const reduceMotion = useReducedMotion();
   return (
-    <div aria-hidden="true">
+    <motion.div initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} aria-hidden="true">
       <div className="bg-[#0d2924]">
         <div className="cs-container space-y-5 py-20 sm:py-24">
           <div className="cs-skeleton-dark h-3 w-32 rounded-md" />
@@ -57,16 +62,17 @@ export function PageSkeleton() {
       <div className="cs-container py-20">
         <CardsSkeleton />
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 export function FormSkeleton() {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="space-y-4" aria-hidden="true">
+    <motion.div initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4" aria-hidden="true">
       <Bar className="h-4 w-1/3" />
       <Bar className="h-11 w-full" />
       <Bar className="h-11 w-full" />
-    </div>
+    </motion.div>
   );
 }

@@ -31,10 +31,8 @@ export default function Integrations() {
     {
       invalidate: [["admin", "sms", "gateway"], ["admin", "sms", "credits"]],
       onSuccess: () => {
-        toast.push("SMS gateway settings saved.");
         setForm((current) => ({ ...current, token: "" }));
       },
-      onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
 
@@ -68,7 +66,16 @@ export default function Integrations() {
                   className="space-y-4"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    save.mutate(form);
+                    const submitted = { ...form };
+                    toast.track(
+                      () => save.mutateAsync(submitted),
+                      {
+                        loading: "Saving SMS gateway settings",
+                        waiting: "Updating the secure gateway configuration…",
+                        success: "SMS gateway settings saved.",
+                        error: (error) => errorMessage(error),
+                      },
+                    );
                   }}
                 >
                   <label className="grid gap-1">

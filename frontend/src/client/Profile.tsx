@@ -8,6 +8,7 @@ import { useApiMutation, useApiQuery } from "../lib/query";
 import type { Profile } from "../lib/types";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 import { ConfirmDialog, Field, PageHeader, SectionCard, StatusBadge } from "../components/ui";
 import { QueryPanel } from "../components/QueryPanel";
 import { dateText, label } from "../lib/format";
@@ -92,10 +93,9 @@ export default function ClientProfile() {
                   <textarea className="cs-input min-h-24" autoComplete="street-address" {...form.register("address")} />
                 </Field>
                 <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-                  <button className="cs-btn-primary" type="submit" disabled={save.isPending}>
-                    <Save size={15} />
+                  <GradientButton className="h-10 rounded-xl px-4 text-sm" type="submit" disabled={save.isPending} icon={<Save size={15} />}>
                     {save.isPending ? "Saving…" : "Save changes"}
-                  </button>
+                  </GradientButton>
                   <button
                     className="cs-btn-secondary"
                     type="button"

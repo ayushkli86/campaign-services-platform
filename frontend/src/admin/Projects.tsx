@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { Link, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,8 +12,10 @@ import type { Attachment, Message, Project, StaffUser } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { ConfirmDialog, DataTable, EmptyState, Field, isOverdue, OverdueBadge, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { animatedIcons } from "../components/animated-icons";
 
 export default function AdminProjects() {
+  const reduceMotion = useReducedMotion();
   const [serviceType, setServiceType] = useState("");
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
@@ -46,7 +49,26 @@ export default function AdminProjects() {
               rowKey={(row) => row.id}
               columns={[
                 { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
-                { key: "title", header: "Title", cell: (row) => row.title },
+                {
+                  key: "title",
+                  header: "Title",
+                  cell: (row) => {
+                    const ServiceIcon = row.service_type === "video_editing" ? animatedIcons.workflow
+                      : row.service_type === "social_media" ? animatedIcons.messages
+                      : row.service_type === "advertising" || row.service_type === "bulk_sms" ? animatedIcons.megaphone
+                      : row.service_type === "photo_editing" ? animatedIcons.image
+                      : row.service_type === "graphic_design" ? animatedIcons.briefcase
+                      : animatedIcons.folder;
+                    return (
+                      <span className="flex min-w-36 items-center gap-2.5">
+                        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                          <ServiceIcon size={17} isAnimated={!reduceMotion} />
+                        </span>
+                        <span className="font-medium">{row.title}</span>
+                      </span>
+                    );
+                  },
+                },
                 { key: "service", header: "Service", hideBelow: "sm", cell: (row) => label(row.service_type) },
                 { key: "queue", header: "Queue", hideBelow: "md", cell: (row) => row.queue_key || "—" },
                 { key: "client", header: "Client ID", hideBelow: "md", cell: (row) => `#${row.client_id ?? "—"}` },

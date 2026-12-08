@@ -9,6 +9,7 @@ import { AuthProvider, RequireAuth, useAuth } from "./lib/auth";
 import { HIDDEN_ADMIN_PATH } from "./lib/adminPath";
 import { queryClient } from "./lib/query";
 import { RealtimeSync } from "./lib/realtime";
+import { LanguageProvider } from "./lib/language";
 
 const Home = lazy(() => import("./public/Home"));
 const Services = lazy(() => import("./public/Services"));
@@ -263,13 +264,15 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <MotionConfig reducedMotion="user">
-          <AuthProvider>
-            <ToastProvider>
-              <RealtimeSync />
-              <ScrollToTop />
-              <AppRoutes />
-            </ToastProvider>
-          </AuthProvider>
+          <LanguageProvider>
+            <AuthProvider>
+              <ToastProvider>
+                <RealtimeSync />
+                <ScrollToTop />
+                <AppRoutes />
+              </ToastProvider>
+            </AuthProvider>
+          </LanguageProvider>
         </MotionConfig>
       </BrowserRouter>
     </QueryClientProvider>

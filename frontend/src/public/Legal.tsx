@@ -13,7 +13,7 @@ function LegalPage({ title, eyebrow, intro, sections }: { title: string; eyebrow
   const settings = useApiQuery<PublicSettings>(["public", "settings"], "/public/settings");
   return (
     <div className="overflow-hidden bg-white text-ink">
-      <PageHero eyebrow={eyebrow} title={title} description={intro} />
+      <PageHero eyebrow={eyebrow} title={title} description={intro} image="/images/photo-1497366754035-f200968a6e72.jpg" />
 
       <section className="cs-container py-16 sm:py-24">
         <div className="grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-16">
@@ -31,11 +31,11 @@ function LegalPage({ title, eyebrow, intro, sections }: { title: string; eyebrow
           </nav>
 
           <div className="max-w-3xl">
-            <div data-stagger className="space-y-5">
+            <div className="space-y-5">
               {sections.map((section, index) => (
                 <section key={section.heading} id={`section-${index + 1}`} className="scroll-mt-28 rounded-[20px] border border-line bg-white p-6 shadow-[0_3px_14px_rgba(18,60,53,.04)] sm:p-8">
                   <div className="flex items-start gap-4">
-                    <span className="font-display text-2xl font-black tracking-[-.05em] text-emerald-700/25">0{index + 1}</span>
+                    <span aria-hidden="true" className="font-display text-2xl font-black tracking-[-.05em] text-emerald-800">0{index + 1}</span>
                     <div className="min-w-0">
                       <h2 className="font-display text-xl font-bold tracking-tight text-[#183b30]">{section.heading}</h2>
                       <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted sm:text-base sm:leading-8">{section.body}</p>

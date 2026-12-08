@@ -10,6 +10,8 @@ import type { StaffUser } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import AppleActivityCard, { type ActivityData } from "../components/kokonutui/apple-activity-card";
+import GradientButton from "../components/kokonutui/gradient-button";
 
 const schema = z.object({
   name: z.string().min(2, "Enter a name").max(160),
@@ -69,7 +71,7 @@ export default function AdminClients() {
         eyebrow="Operations center"
         title="Clients"
         description={canManageClients ? "Client accounts registered on the platform." : "Clients connected to requests assigned to you."}
-        actions={canManageClients ? <button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "Add client"}</button> : undefined}
+        actions={canManageClients ? <GradientButton className="h-10 rounded-xl px-4 text-sm" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "Add client"}</GradientButton> : undefined}
       />
       {showForm && (
         <form className="cs-panel mb-5 grid gap-4 p-6 sm:grid-cols-2" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
@@ -79,7 +81,7 @@ export default function AdminClients() {
           <Field label="Phone" error={form.formState.errors.phone?.message}><input className="cs-input" {...form.register("phone")} /></Field>
           <Field label="Organization" error={form.formState.errors.organization?.message}><input className="cs-input" {...form.register("organization")} /></Field>
           <Field label="Service types" error={form.formState.errors.service_types?.message} hint="Comma-separated service types."><input className="cs-input" {...form.register("service_types")} /></Field>
-          <button className="cs-btn-primary sm:col-span-2" type="submit" disabled={create.isPending}>Create client</button>
+          <GradientButton className="h-10 rounded-xl px-4 text-sm sm:col-span-2" type="submit" disabled={create.isPending}>Create client</GradientButton>
         </form>
       )}
       {selectedClientId !== null && (
@@ -97,13 +99,30 @@ export default function AdminClients() {
           <QueryPanel query={overview}>
             {(data) => (
               <>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {[["Active requests", data.summary.active_requests], ["Completed", data.summary.completed_requests], ["Total requests", data.summary.total_requests], ["Invoices", data.summary.invoice_count]].map(([name, value]) => (
-                    <div key={name} className="rounded-xl border border-line bg-brand-50/30 p-4">
-                      <p className="text-xs text-muted">{name}</p>
-                      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+                <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(180px,0.65fr)]">
+                  {data.summary.total_requests > 0 ? (
+                    <AppleActivityCard
+                      title="Request activity"
+                      titleAs="h3"
+                      activities={[
+                        { label: "ACTIVE", color: "#059669", colorEnd: "#34D399", size: 184, current: data.summary.active_requests, target: data.summary.total_requests, unit: "REQ" },
+                        { label: "COMPLETED", color: "#0D9488", colorEnd: "#5EEAD4", size: 140, current: data.summary.completed_requests, target: data.summary.total_requests, unit: "REQ" },
+                      ] as ActivityData[]}
+                      className="max-w-none rounded-2xl border border-line bg-white p-5 shadow-panel"
+                    />
+                  ) : (
+                    <div className="flex min-h-48 items-center justify-center rounded-2xl border border-line bg-white p-5 text-sm text-muted">No requests to summarize yet.</div>
+                  )}
+                  <div className="grid content-center gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                    <div className="rounded-2xl border border-line bg-white p-4 shadow-panel">
+                      <p className="text-xs text-muted">Total requests</p>
+                      <p className="mt-1 font-display text-2xl font-bold tabular-nums">{data.summary.total_requests}</p>
                     </div>
-                  ))}
+                    <div className="rounded-2xl border border-line bg-white p-4 shadow-panel">
+                      <p className="text-xs text-muted">Invoices</p>
+                      <p className="mt-1 font-display text-2xl font-bold tabular-nums">{data.summary.invoice_count}</p>
+                    </div>
+                  </div>
                 </div>
                 <div className="mt-5 grid gap-5 lg:grid-cols-2">
                   <section>

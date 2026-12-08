@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Mail, Send } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import type { Invoice, Project, Quotation } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { ConfirmDialog, DataTable, EmptyState, Field, isOverdue, OverdueBadge, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { useAuth } from "../lib/auth";
 
 const invoiceSchema = z.object({
   request_id: z.number().int().min(1, "Select a request"),
@@ -43,8 +45,11 @@ type PaymentValues = z.infer<typeof paymentSchema>;
 
 export default function AdminInvoices() {
   const toast = useToast();
+  const { user } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
+  const [emailTarget, setEmailTarget] = useState<Invoice | null>(null);
+  const [emailNote, setEmailNote] = useState("");
   const invoices = useApiQuery<Invoice[]>(["admin", "invoices"], "/admin/invoices");
   const projects = useApiQuery<Project[]>(["admin", "projects"], "/admin/projects");
   const quotations = useApiQuery<Quotation[]>(["admin", "quotations"], "/admin/quotations");
@@ -73,6 +78,18 @@ export default function AdminInvoices() {
       onError: (error) => toast.push(errorMessage(error), "error"),
     },
   );
+  const sendInvoiceEmail = useApiMutation<{ sent: boolean; recipient: string }, { invoice: Invoice; note: string }>(
+    ({ invoice, note }) => api.post(`/admin/invoices/${invoice.id}/email`, { note }),
+    {
+      onSuccess: (result) => {
+        toast.push(`Invoice email sent to ${result.recipient}.`);
+        setEmailTarget(null);
+        setEmailNote("");
+      },
+      onError: (error) => toast.push(errorMessage(error), "error"),
+    },
+  );
+  const canSendEmail = user?.role === "admin" || user?.role === "super_admin";
   const recordPayment = useApiMutation<{ id: number; status: string }, { invoice: Invoice; values: PaymentValues }>(
     ({ invoice, values }) => api.post(`/admin/invoices/${invoice.id}/payments`, { invoice_id: invoice.id, ...values }),
     {
@@ -88,7 +105,7 @@ export default function AdminInvoices() {
         eyebrow="Operations center"
         title="Invoices"
         description="Issue invoices and record payments against them."
-        actions={<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "New invoice"}</button>}
+        actions={<div className="flex flex-wrap items-center gap-2">{canSendEmail && <button className="cs-btn-secondary inline-flex items-center gap-2" type="button" disabled={!invoices.data?.length} onClick={() => { const next = invoices.data?.find((invoice) => invoice.balance > 0) ?? invoices.data?.[0]; if (next) { setEmailTarget(next); setEmailNote(""); } }}><Mail size={16} /> Send Email</button>}<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "New invoice"}</button></div>}
       />
       {showForm && (
         <form className="cs-panel mb-5 space-y-5 p-5 sm:p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
@@ -170,9 +187,7 @@ export default function AdminInvoices() {
                 {
                   key: "actions",
                   header: "Actions",
-                  cell: (row) => row.balance > 0 ? (
-                    <button className="cs-btn-ghost" type="button" onClick={() => { setPaymentTarget(row); paymentForm.reset({ amount: row.balance, method: "manual", reference: "", note: "" }); }}>Record payment</button>
-                  ) : "Paid",
+                  cell: (row) => <div className="flex flex-wrap items-center gap-2">{canSendEmail && <button className="cs-btn-ghost inline-flex items-center gap-1.5" type="button" onClick={() => { setEmailTarget(row); setEmailNote(""); }}><Mail size={14} /> Email</button>}{row.balance > 0 ? <button className="cs-btn-ghost" type="button" onClick={() => { setPaymentTarget(row); paymentForm.reset({ amount: row.balance, method: "manual", reference: "", note: "" }); }}>Record payment</button> : <span className="text-muted">Paid</span>}</div>,
                 },
               ]}
             />
@@ -180,6 +195,30 @@ export default function AdminInvoices() {
           )}
         </QueryPanel>
       </div>
+
+      {emailTarget && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !sendInvoiceEmail.isPending) setEmailTarget(null); }}>
+          <section className="w-full max-w-xl rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="invoice-email-title">
+            <div className="flex items-start justify-between gap-4">
+              <div><div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><Mail size={19} /></div><h2 id="invoice-email-title" className="font-display text-xl font-bold">Send invoice email</h2><p className="mt-1 text-sm text-muted">A branded Communication Portal email with a secure invoice link and payment instructions.</p></div>
+              <button className="cs-btn-ghost" type="button" onClick={() => setEmailTarget(null)} disabled={sendInvoiceEmail.isPending} aria-label="Close email dialog">Close</button>
+            </div>
+            <div className="mt-5 rounded-xl border border-line bg-slate-50 p-4 text-sm">
+              <div className="flex justify-between gap-3"><span className="text-muted">Invoice</span><strong>{emailTarget.public_id}</strong></div>
+              <div className="mt-2 flex justify-between gap-3"><span className="text-muted">Customer</span><strong>{emailTarget.client_name || `Client #${emailTarget.client_id}`}</strong></div>
+              <div className="mt-2 flex justify-between gap-3"><span className="text-muted">Outstanding</span><strong>{money(emailTarget.balance, emailTarget.currency)}</strong></div>
+              <div className="mt-2 flex justify-between gap-3"><span className="text-muted">Recipient</span><strong>Customer account email</strong></div>
+            </div>
+            <Field label="Optional personal message" hint="This note will appear in the email. Avoid including sensitive information.">
+              <textarea className="cs-input min-h-24 resize-y" maxLength={2000} value={emailNote} onChange={(event) => setEmailNote(event.target.value)} placeholder="Hello, your invoice is ready. Please review the payment instructions in your portal." />
+            </Field>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button className="cs-btn-secondary" type="button" onClick={() => setEmailTarget(null)} disabled={sendInvoiceEmail.isPending}>Cancel</button>
+              <button className="cs-btn-primary inline-flex items-center gap-2" type="button" disabled={sendInvoiceEmail.isPending} onClick={() => sendInvoiceEmail.mutate({ invoice: emailTarget, note: emailNote })}><Send size={15} />{sendInvoiceEmail.isPending ? "Sending…" : "Send Email"}</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       <ConfirmDialog
         open={paymentTarget !== null}

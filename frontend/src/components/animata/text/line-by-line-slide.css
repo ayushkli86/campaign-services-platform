@@ -1,0 +1,21 @@
+.line-by-line-slide {
+  display: block;
+  width: 100%;
+}
+
+.line-by-line-slide__visual {
+  display: block;
+}
+
+.line-by-line-slide__line {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-by-line-slide__line {
+    will-change: auto;
+  }
+}

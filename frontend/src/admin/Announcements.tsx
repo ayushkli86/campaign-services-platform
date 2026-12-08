@@ -9,6 +9,7 @@ import type { Announcement } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 
 const schema = z.object({
   title: z.string().min(2).max(200),
@@ -45,7 +46,7 @@ export default function AdminAnnouncements() {
         eyebrow="Operations center"
         title="Announcements"
         description="Published announcements appear on the public website."
-        actions={<button className="cs-btn-primary" type="button" onClick={() => { setEditing(null); form.reset(); setShowForm((v) => !v); }}>{showForm ? "Close form" : "Add announcement"}</button>}
+        actions={<GradientButton className="h-10 rounded-xl px-4 text-sm" type="button" onClick={() => { setEditing(null); form.reset(); setShowForm((v) => !v); }}>{showForm ? "Close form" : "Add announcement"}</GradientButton>}
       />
       {showForm && (
         <form className="cs-panel mb-5 space-y-5 p-5 sm:p-6" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
@@ -55,7 +56,7 @@ export default function AdminAnnouncements() {
             <Field label="Published at (optional)"><input className="cs-input" type="datetime-local" {...form.register("published_at")} /></Field>
             <label className="flex items-center gap-2 self-end text-sm"><input type="checkbox" {...form.register("is_published")} /> Published</label>
           </div>
-          <button className="cs-btn-primary" type="submit" disabled={save.isPending}>{editing ? "Update announcement" : "Create announcement"}</button>
+          <GradientButton className="h-10 rounded-xl px-4 text-sm" type="submit" disabled={save.isPending}>{editing ? "Update announcement" : "Create announcement"}</GradientButton>
         </form>
       )}
       <div className="cs-panel">

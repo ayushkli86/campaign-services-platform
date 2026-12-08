@@ -7,6 +7,7 @@ import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useApiMutation } from "../lib/query";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 import { Field, PageHeader, SectionCard } from "../components/ui";
 
 const schema = z.object({
@@ -60,10 +61,9 @@ export default function ClientSupport() {
               <textarea className="cs-input min-h-36" placeholder="Describe your question…" {...form.register("message")} />
             </Field>
             <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-              <button className="cs-btn-primary" type="submit" disabled={mutation.isPending}>
-                <Send size={15} />
+              <GradientButton className="h-10 rounded-xl px-4 text-sm" type="submit" disabled={mutation.isPending} icon={<Send size={15} />}>
                 {mutation.isPending ? "Sending…" : "Send message"}
-              </button>
+              </GradientButton>
               <p className="inline-flex items-center gap-1.5 text-xs text-muted">
                 <MailCheck size={14} />
                 Replies go to your account email.

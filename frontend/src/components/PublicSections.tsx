@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowUpRight, Sparkles } from "lucide-react";
+import ShiningButton from "./animata/button/shining-button";
+import LineByLineSlide from "./animata/text/line-by-line-slide";
 
 /**
  * Shared building blocks for public marketing pages, so every page uses the
@@ -15,8 +17,8 @@ const gridStyle = {
 };
 
 export const reveal = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.55, ease: "easeOut" as const } },
+  hidden: { y: 18 },
+  visible: { y: 0, transition: { duration: 0.4, ease: "easeOut" as const } },
 };
 
 export const btnPrimaryDark =
@@ -27,6 +29,8 @@ export const btnGhostDark =
 export function PageHero({
   eyebrow,
   title,
+  animationText,
+  animationAccent,
   description,
   image,
   children,
@@ -34,6 +38,9 @@ export function PageHero({
 }: {
   eyebrow: string;
   title: ReactNode;
+  /** Plain-text version used by the line-by-line title animation when title contains styled JSX. */
+  animationText?: string;
+  animationAccent?: string;
   description?: string;
   /** Optional faded photo behind the hero text. */
   image?: string;
@@ -44,13 +51,20 @@ export function PageHero({
 }) {
   return (
     <section className="relative isolate overflow-hidden bg-[#0d2924] text-white">
-      {image && <img src={image} alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-[.18]" />}
+      {image && <img src={image} alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-[.48]" />}
+      {image && <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0d2924]/84 via-[#0d2924]/68 to-[#0d2924]/52" />}
       <div aria-hidden className="absolute inset-0 -z-10 opacity-[.12]" style={gridStyle} />
       <div aria-hidden className="absolute -right-40 -top-48 -z-10 h-[560px] w-[560px] rounded-full border border-emerald-100/10" />
       <div aria-hidden className="absolute -bottom-64 left-1/3 -z-10 h-[460px] w-[460px] rounded-full bg-emerald-400/10 blur-3xl" />
       <motion.div initial="hidden" animate="visible" variants={reveal} className="cs-container py-16 sm:py-20 lg:py-24">
         <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.2em] text-emerald-300"><Sparkles size={14} /> {eyebrow}</p>
-        <h1 className="mt-5 max-w-3xl font-display text-5xl font-extrabold leading-[.98] tracking-[-.065em] sm:text-7xl">{title}</h1>
+        <h1 className="mt-5 max-w-3xl font-display text-5xl font-[850] leading-[.98] tracking-normal sm:text-7xl">
+          {animationText ? (
+            <LineByLineSlide text={animationText} accentText={animationAccent} />
+          ) : typeof title === "string" ? (
+            <LineByLineSlide text={title} />
+          ) : title}
+        </h1>
         {description && <p className="mt-6 max-w-xl text-sm leading-7 text-white/65 sm:text-base sm:leading-8">{description}</p>}
         {children && <div className="mt-9 flex flex-wrap gap-3">{children}</div>}
         {meta && <div className="mt-8">{meta}</div>}
@@ -107,8 +121,16 @@ export function CtaBand({
           <p className="mt-4 max-w-xl text-sm leading-7 text-emerald-50/70">{description}</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Link to={primary.to} className="cs-btn min-h-12 bg-emerald-300 px-6 text-sm font-bold text-[#092a23] hover:bg-emerald-200">{primary.label} <ArrowUpRight size={16} /></Link>
-          {secondary && <Link to={secondary.to} className="cs-btn min-h-12 border border-white/25 bg-white/[.06] px-6 text-sm text-white hover:bg-white/10">{secondary.label}</Link>}
+          {primary.to === "/services" ? (
+            <ShiningButton to={primary.to} text={primary.label} />
+          ) : (
+            <Link to={primary.to} className="cs-btn min-h-12 bg-emerald-300 px-6 text-sm font-bold text-[#092a23] hover:bg-emerald-200">{primary.label} <ArrowUpRight size={16} /></Link>
+          )}
+          {secondary && (secondary.to === "/services" ? (
+            <ShiningButton to={secondary.to} text={secondary.label} />
+          ) : (
+            <Link to={secondary.to} className="cs-btn min-h-12 border border-white/25 bg-white/[.06] px-6 text-sm text-white hover:bg-white/10">{secondary.label}</Link>
+          ))}
         </div>
       </div>
     </section>

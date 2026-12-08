@@ -9,6 +9,7 @@ import type { PortfolioItem } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 
 const schema = z.object({
   slug: z.string().min(2, "Add a URL slug").max(120),
@@ -45,7 +46,7 @@ export default function AdminPortfolio() {
         eyebrow="Operations center"
         title="Portfolio"
         description="Only published items appear on the public website."
-        actions={<button className="cs-btn-primary" type="button" onClick={() => { setEditing(null); form.reset(); setShowForm((v) => !v); }}>{showForm ? "Close form" : "Add item"}</button>}
+        actions={<GradientButton className="h-10 rounded-xl px-4 text-sm" type="button" onClick={() => { setEditing(null); form.reset(); setShowForm((v) => !v); }}>{showForm ? "Close form" : "Add item"}</GradientButton>}
       />
       {showForm && (
         <form className="cs-panel mb-5 grid gap-5 p-5 sm:grid-cols-2 sm:p-6" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
@@ -64,7 +65,7 @@ export default function AdminPortfolio() {
             <Field label="Body" error={form.formState.errors.body?.message}><textarea className="cs-input min-h-32" {...form.register("body")} /></Field>
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register("is_published")} /> Published</label>
-          <button className="cs-btn-primary sm:col-span-2" type="submit" disabled={save.isPending}>{editing ? "Update item" : "Create item"}</button>
+          <GradientButton className="h-10 rounded-xl px-4 text-sm sm:col-span-2" type="submit" disabled={save.isPending}>{editing ? "Update item" : "Create item"}</GradientButton>
         </form>
       )}
       <div className="cs-panel">

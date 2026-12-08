@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { motion, useReducedMotion } from "motion/react";
 import { EmptyState } from "../components/ui";
 import { label, money } from "../lib/format";
 
@@ -35,9 +36,10 @@ function ChartCard({
   fill: string;
   currency?: boolean;
 }) {
+  const reduceMotion = useReducedMotion();
   const data = chartData(values);
   return (
-    <div className="cs-panel p-5">
+    <motion.section initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.28 }} className="cs-panel p-5">
       <h2 className="font-display font-bold">{title}</h2>
       {data.length === 0 ? (
         <EmptyState title="No data for this period" description="There are no records to display in this reporting period." />
@@ -55,7 +57,7 @@ function ChartCard({
           </ResponsiveContainer>
         </div>
       )}
-    </div>
+    </motion.section>
   );
 }
 

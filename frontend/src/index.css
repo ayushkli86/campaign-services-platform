@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -22,6 +22,19 @@
   a { @apply text-inherit no-underline; }
   button, input, select, textarea { font: inherit; }
   h1, h2, h3, h4 { font-family: theme("fontFamily.display"); letter-spacing: -0.03em; }
+  html[lang="ne"] body { font-family: "Noto Sans Devanagari", Inter, sans-serif; }
+  /* Devanagari conjuncts and vowel marks must stay joined. Many UI components
+     use Tailwind tracking utilities, which visibly split Nepali characters. */
+  html[lang="ne"] body,
+  html[lang="ne"] body * {
+    letter-spacing: 0 !important;
+    word-break: normal !important;
+    overflow-wrap: break-word;
+    hyphens: none;
+  }
+  html[lang="ne"] h1, html[lang="ne"] h2, html[lang="ne"] h3, html[lang="ne"] h4,
+  html[lang="ne"] [data-nepali-text="true"] { font-family: "Noto Sans Devanagari", Inter, sans-serif; }
+  html[lang="ne"] [data-nepali-text="true"] { font-weight: 700 !important; }
   ::selection { @apply bg-brand-100 text-brand-900; }
   :focus-visible { @apply outline-none ring-2 ring-brand-500 ring-offset-2; }
 }
@@ -94,10 +107,66 @@
   }
 }
 
+/* Lightweight Aurora background for the public landing hero. */
+.cs-aurora {
+  isolation: isolate;
+  contain: paint;
+  opacity: var(--aurora-opacity, .5);
+}
+.cs-aurora__layer {
+  position: absolute;
+  width: 78%;
+  height: var(--aurora-height, 45%);
+  left: 11%;
+  top: 4%;
+  border-radius: 50%;
+  filter: blur(var(--aurora-blur, 42px));
+  transform-origin: 50% 50%;
+  will-change: transform;
+  background-repeat: no-repeat;
+}
+.cs-aurora__layer--one {
+  background: radial-gradient(ellipse at 32% 50%, color-mix(in srgb, var(--aurora-one) 78%, transparent), transparent 68%);
+  animation: cs-aurora-flow var(--aurora-duration, 26s) ease-in-out infinite alternate;
+}
+.cs-aurora__layer--two {
+  left: 24%;
+  top: 0;
+  width: 70%;
+  background: radial-gradient(ellipse at 54% 48%, color-mix(in srgb, var(--aurora-two) 72%, transparent), transparent 67%);
+  animation: cs-aurora-flow-reverse calc(var(--aurora-duration, 26s) * 1.18) ease-in-out infinite alternate;
+}
+.cs-aurora__layer--three {
+  left: 4%;
+  top: 8%;
+  width: 82%;
+  background: radial-gradient(ellipse at 72% 52%, color-mix(in srgb, var(--aurora-three) 62%, transparent), transparent 68%);
+  animation: cs-aurora-flow calc(var(--aurora-duration, 26s) * 1.35) ease-in-out infinite alternate-reverse;
+}
+.cs-aurora__veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(246,249,246,.1), rgba(246,249,246,.32) 58%, #f6f9f6 100%);
+}
+@keyframes cs-aurora-flow {
+  from { transform: translate3d(-5%, -3%, 0) scaleY(calc(var(--aurora-amplitude, 1) * .9)) rotate(-5deg); }
+  to { transform: translate3d(7%, 8%, 0) scaleY(calc(var(--aurora-amplitude, 1) * 1.12)) rotate(7deg); }
+}
+@keyframes cs-aurora-flow-reverse {
+  from { transform: translate3d(7%, 4%, 0) scaleY(calc(var(--aurora-amplitude, 1) * 1.05)) rotate(6deg); }
+  to { transform: translate3d(-6%, -5%, 0) scaleY(calc(var(--aurora-amplitude, 1) * .88)) rotate(-8deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-aurora__layer { animation: none !important; }
+}
+@media (max-width: 639px) {
+  .cs-aurora__layer { width: 110%; left: -5%; filter: blur(calc(var(--aurora-blur, 42px) * .72)); }
+}
+
 /* ---------- Public-site motion ---------- */
 @keyframes cs-rise {
-  from { opacity: 0; translate: 0 22px; }
-  to { opacity: 1; translate: 0 0; }
+  from { translate: 0 22px; }
+  to { translate: 0 0; }
 }
 @keyframes cs-fade {
   from { opacity: 0; }
@@ -123,8 +192,8 @@
 @media (prefers-reduced-motion: no-preference) {
   /* Elements tagged data-reveal / data-stagger start hidden and animate in when scrolled into view.
      `translate` (not `transform`) is used so hover lifts on the same elements keep working. */
-  [data-reveal]:not(.is-visible),
-  [data-stagger]:not(.is-visible) > * { opacity: 0; }
+  /* Keep text fully opaque during entrance motion so contrast remains valid
+     while accessibility tools inspect a page mid-transition. */
   [data-reveal].is-visible { animation: cs-rise .7s cubic-bezier(.2,.7,.2,1) backwards; }
   [data-stagger].is-visible > * {
     animation: cs-rise .7s cubic-bezier(.2,.7,.2,1) backwards;

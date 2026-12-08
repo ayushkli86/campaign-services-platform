@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Bell, BellRing, LoaderCircle, Save } from "lucide-react";
+import { Bell, BellRing } from "lucide-react";
+import ParticleButton from "./kokonutui/particle-button";
 import { api, errorMessage } from "../lib/api";
 
 type CategoryKey = "requests" | "messages" | "files" | "billing" | "campaigns" | "announcements" | "operations" | "marketing";
@@ -72,6 +73,7 @@ export function NotificationPreferences() {
       setMessage("Notification preferences saved.");
     } catch (error) {
       setMessage(errorMessage(error));
+      throw error;
     } finally {
       setSaving(false);
     }
@@ -86,10 +88,19 @@ export function NotificationPreferences() {
           </h2>
           <p className="mt-1 text-xs text-muted">Choose which updates reach your inbox and devices.</p>
         </div>
-        <button type="button" className="cs-btn-primary px-3 py-2 text-xs" disabled={loading || saving || !dirty} onClick={() => void save()}>
-          {saving ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
+        <ParticleButton
+          type="button"
+          size="sm"
+          variant="default"
+          className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-[0_5px_14px_rgba(23,107,85,.18)] hover:bg-brand-700 disabled:opacity-50"
+          disabled={loading || saving || !dirty}
+          onClick={() => save()}
+          pendingLabel="Saving preferences"
+          successLabel="Preferences saved"
+          errorLabel="Save failed · Retry"
+        >
           Save preferences
-        </button>
+        </ParticleButton>
       </div>
 
       {loading ? <p className="text-xs text-muted">Loading preferences…</p> : (

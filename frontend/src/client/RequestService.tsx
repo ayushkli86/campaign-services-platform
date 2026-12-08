@@ -20,6 +20,7 @@ import { splitRecipients } from "../lib/format";
 import { validateFiles } from "../lib/files";
 import type { ServiceItem, SmsEstimate, SmsValidation } from "../lib/types";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 import { QueryPanel } from "../components/QueryPanel";
 import { SmsEstimatePanel } from "../components/SmsEstimatePanel";
 import { EmptyState, Field, PageHeader, SectionCard } from "../components/ui";
@@ -248,10 +249,9 @@ function StandardRequest({ services, initialService }: { services: ServiceItem[]
                 <textarea className="cs-input min-h-36" placeholder="Describe the scope in detail…" {...form.register("description")} />
               </Field>
               <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-                <button className="cs-btn-primary" type="submit" disabled={mutation.isPending}>
-                  <Send size={15} />
+                <GradientButton className="h-10 rounded-xl px-4 text-sm" type="submit" disabled={mutation.isPending} icon={<Send size={15} />}>
                   {mutation.isPending ? "Submitting…" : "Submit request"}
-                </button>
+                </GradientButton>
                 <p className="text-xs text-muted">Submitting creates a request for review. No work starts until a quotation is accepted.</p>
               </div>
             </form>
@@ -480,10 +480,9 @@ function SmsRequest() {
               <button className="cs-btn-secondary" type="button" disabled={validate.isPending} onClick={validateNow}>
                 {validate.isPending ? "Validating…" : "Validate recipients"}
               </button>
-              <button className="cs-btn-primary" type="submit" disabled={mutation.isPending}>
-                <Send size={15} />
+              <GradientButton className="h-10 rounded-xl px-4 text-sm" type="submit" disabled={mutation.isPending} icon={<Send size={15} />}>
                 {mutation.isPending ? "Submitting…" : "Submit SMS request"}
-              </button>
+              </GradientButton>
             </div>
 
             {validation && (

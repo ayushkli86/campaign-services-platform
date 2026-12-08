@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Compass } from "lucide-react";
 import { usePageMeta } from "../lib/pageMeta";
 import { btnGhostDark, btnPrimaryDark } from "../components/PublicSections";
+import ShiningButton from "../components/animata/button/shining-button";
+import LineByLineSlide from "../components/animata/text/line-by-line-slide";
 
 export default function NotFound() {
   usePageMeta("Page not found", "The page you are looking for does not exist or has moved.");
@@ -12,14 +14,14 @@ export default function NotFound() {
       <div className="cs-container py-20">
         <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.2em] text-emerald-300"><Compass size={14} /> Error 404</p>
         <h1 className="mt-5 max-w-3xl font-display text-5xl font-extrabold leading-[.98] tracking-[-.065em] sm:text-7xl">
-          This page <span className="text-emerald-300">wandered off.</span>
+          <LineByLineSlide text="This page wandered off." accentText="wandered off." />
         </h1>
         <p className="mt-6 max-w-xl text-sm leading-7 text-white/65 sm:text-base sm:leading-8">
           The link may be broken or the page may have moved. Head back to the homepage or pick up from one of the places below.
         </p>
         <div className="mt-9 flex flex-wrap gap-3">
           <Link to="/" className={btnPrimaryDark}>Back to homepage <ArrowUpRight size={17} /></Link>
-          <Link to="/services" className={btnGhostDark}>Explore services <ArrowRight size={16} /></Link>
+          <ShiningButton to="/services" />
           <Link to="/contact" className={btnGhostDark}>Contact us</Link>
         </div>
       </div>

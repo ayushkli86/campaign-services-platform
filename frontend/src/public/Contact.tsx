@@ -11,6 +11,7 @@ import { Field } from "../components/ui";
 import type { PublicSettings } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { usePageMeta } from "../lib/pageMeta";
+import LineByLineSlide from "../components/animata/text/line-by-line-slide";
 
 const contactSchema = z.object({
   name: z.string().min(2, "Enter your name").max(160),
@@ -27,8 +28,8 @@ const nextSteps = [
 ];
 
 const reveal = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.55, ease: "easeOut" as const } },
+  hidden: { y: 18 },
+  visible: { y: 0, transition: { duration: 0.4, ease: "easeOut" as const } },
 };
 
 export default function Contact() {
@@ -51,16 +52,18 @@ export default function Contact() {
   );
 
   return (
-    <div className="overflow-hidden bg-white text-ink">
+      <div className="overflow-hidden bg-white text-ink">
       {/* Hero */}
       <section className="relative isolate overflow-hidden bg-[#0d2924] pb-28 pt-16 text-white sm:pb-32 sm:pt-20 lg:pb-36 lg:pt-24">
+        <img src="/images/billedin-contact-hero.svg" alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-45" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0d2924]/95 via-[#0d2924]/78 to-[#0d2924]/38" />
         <div aria-hidden className="absolute inset-0 -z-10 opacity-[.12]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)", backgroundSize: "58px 58px" }} />
         <div aria-hidden className="absolute -right-40 -top-48 -z-10 h-[560px] w-[560px] rounded-full border border-emerald-100/10" />
         <div aria-hidden className="absolute -bottom-64 left-1/3 -z-10 h-[460px] w-[460px] rounded-full bg-emerald-400/10 blur-3xl" />
         <motion.div initial="hidden" animate="visible" variants={reveal} className="cs-container">
           <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.2em] text-emerald-300"><Sparkles size={14} /> Contact our team</p>
           <h1 className="mt-5 max-w-3xl font-display text-5xl font-extrabold leading-[.98] tracking-[-.065em] sm:text-7xl">
-            Let’s talk about <span className="text-emerald-300">what you’re building.</span>
+            <LineByLineSlide text="Let’s talk about what you’re building." accentText="what you’re building." />
           </h1>
           <p className="mt-6 max-w-xl text-sm leading-7 text-white/65 sm:text-base sm:leading-8">
             Tell us what you have in mind. Share a few details and your message will reach the team for review.
@@ -108,6 +111,7 @@ export default function Contact() {
               <p className="text-[11px] font-bold uppercase tracking-[.18em] text-emerald-300">Get in touch</p>
               <h2 className="mt-3 font-display text-2xl font-extrabold tracking-[-.04em]">A real conversation is a good place to start.</h2>
               <p className="mt-3 text-sm leading-7 text-emerald-50/70">Use the form for project enquiries, service questions or anything you need clarified before requesting a quotation.</p>
+              <div className="[&_.text-muted]:!text-emerald-50/80">
               <QueryPanel query={settings} loadingMessage="Loading contact details…">
                 {(data) => (
                   <dl className="mt-7 space-y-5 border-t border-white/15 pt-6">
@@ -130,6 +134,7 @@ export default function Contact() {
                   </dl>
                 )}
               </QueryPanel>
+              </div>
             </div>
 
             <div className="rounded-[24px] border border-line bg-[#f3f7f4] p-6">
@@ -152,7 +157,7 @@ export default function Contact() {
             <article key={title} className="flex h-full flex-col rounded-[20px] border border-line bg-white p-6 shadow-[0_3px_14px_rgba(18,60,53,.045)] sm:p-7">
               <div className="flex items-center justify-between">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-700"><Icon size={21} strokeWidth={1.8} /></span>
-                <span className="font-display text-3xl font-black tracking-[-.06em] text-emerald-700/20">0{index + 1}</span>
+                <span aria-hidden="true" className="font-display text-3xl font-black tracking-[-.06em] text-emerald-800">0{index + 1}</span>
               </div>
               <h3 className="mt-6 font-display text-lg font-bold tracking-tight text-[#183b30]">{title}</h3>
               <p className="mt-2 flex-1 text-sm leading-7 text-muted">{body}</p>

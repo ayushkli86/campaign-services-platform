@@ -1,0 +1,32 @@
+  .animata-ripple-button .ripple {
+    position: absolute;
+    z-index: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    background-color: #0b3d30;
+    opacity: 0;
+    transition: transform 50ms linear;
+  }
+
+  .animata-ripple-button .ripple-enter {
+    animation: ripple-enter 250ms ease-out forwards;
+  }
+
+  .animata-ripple-button .ripple-leave {
+    animation: ripple-leave 250ms ease-out forwards;
+  }
+
+  @keyframes ripple-enter {
+    from { transform: scale(0); opacity: 1; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes ripple-leave {
+    from { transform: scale(1); opacity: 1; }
+    to { transform: scale(0); opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animata-ripple-button .ripple-enter,
+    .animata-ripple-button .ripple-leave { animation-duration: 1ms; }
+  }

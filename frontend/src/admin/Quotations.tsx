@@ -9,6 +9,7 @@ import type { Project, Quotation } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { DataTable, EmptyState, Field, PageHeader, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
+import GradientButton from "../components/kokonutui/gradient-button";
 
 const schema = z.object({
   request_id: z.number().int().min(1, "Select a request"),
@@ -57,7 +58,7 @@ export default function AdminQuotations() {
         eyebrow="Operations center"
         title="Quotations"
         description="Itemised quotations sent to clients for approval."
-        actions={<button className="cs-btn-primary" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "New quotation"}</button>}
+        actions={<GradientButton className="h-10 rounded-xl px-4 text-sm" type="button" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "New quotation"}</GradientButton>}
       />
       {showForm && (
         <form className="cs-panel mb-5 space-y-5 p-5 sm:p-6" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
@@ -100,7 +101,7 @@ export default function AdminQuotations() {
             <Field label="Tax" error={form.formState.errors.tax?.message}><input className="cs-input" type="number" min={0} {...form.register("tax", { valueAsNumber: true })} /></Field>
           </div>
           <Field label="Notes" error={form.formState.errors.notes?.message}><textarea className="cs-input min-h-20" {...form.register("notes")} /></Field>
-          <button className="cs-btn-primary" type="submit" disabled={create.isPending}>Issue quotation</button>
+          <GradientButton className="h-10 rounded-xl px-4 text-sm" type="submit" disabled={create.isPending}>Issue quotation</GradientButton>
         </form>
       )}
       <div className="cs-panel">

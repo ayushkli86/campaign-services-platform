@@ -101,19 +101,45 @@ export default function ClientProjects() {
                 description={`${rows.length} of ${data.length} shown`}
                 padded={false}
               >
-                    <DataTable
-                  rows={rows}
-                  rowKey={(row) => row.id}
-                  emptyTitle={needle ? "No matching requests" : "No projects yet"}
-                  emptyDescription={needle ? "Try a different search term or clear the filters." : "Submit a service request to create your first project."}
-                  columns={[
-                    { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600 hover:text-brand-700" to={`/client/projects/${row.id}`}>{row.public_id}</Link> },
-                    { key: "title", header: "Title", cell: (row) => <Link className="font-medium hover:text-brand-700" to={`/client/projects/${row.id}`}>{row.title}</Link> },
-                    { key: "service", header: "Service", hideBelow: "sm", cell: (row) => <span className="text-muted">{label(row.service_type)}</span> },
-                    { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
-                    { key: "created", header: "Created", hideBelow: "md", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.created_at)}</span> },
-                  ]}
-                />
+                <div className="grid gap-3 p-4 sm:grid-cols-2 md:hidden" aria-label="Project requests">
+                  {rows.length > 0 ? rows.map((row) => (
+                    <Link
+                      key={row.id}
+                      to={`/client/projects/${row.id}`}
+                      className="group rounded-xl border border-line bg-white p-4 transition-colors hover:border-brand-300 hover:bg-brand-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-xs font-bold tracking-wide text-brand-700">{row.public_id}</span>
+                        <StatusBadge value={row.status} />
+                      </div>
+                      <h3 className="mt-3 line-clamp-2 font-semibold text-ink group-hover:text-brand-700">{row.title}</h3>
+                      <p className="mt-1 text-xs text-muted">{label(row.service_type)}</p>
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3 text-xs text-muted">
+                        <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />{dateText(row.created_at)}</span>
+                        <span className="font-semibold text-brand-700">View request <span aria-hidden="true">→</span></span>
+                      </div>
+                    </Link>
+                  )) : (
+                    <div className="col-span-full">
+                      <EmptyState title={needle ? "No matching requests" : "No projects yet"} description={needle ? "Try a different search term or clear the filters." : "Submit a service request to create your first project."} />
+                    </div>
+                  )}
+                </div>
+                <div className="hidden md:block">
+                  <DataTable
+                    rows={rows}
+                    rowKey={(row) => row.id}
+                    emptyTitle={needle ? "No matching requests" : "No projects yet"}
+                    emptyDescription={needle ? "Try a different search term or clear the filters." : "Submit a service request to create your first project."}
+                    columns={[
+                      { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600 hover:text-brand-700" to={`/client/projects/${row.id}`}>{row.public_id}</Link> },
+                      { key: "title", header: "Title", cell: (row) => <Link className="font-medium hover:text-brand-700" to={`/client/projects/${row.id}`}>{row.title}</Link> },
+                      { key: "service", header: "Service", hideBelow: "sm", cell: (row) => <span className="text-muted">{label(row.service_type)}</span> },
+                      { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.status} /> },
+                      { key: "created", header: "Created", hideBelow: "md", cell: (row) => <span className="whitespace-nowrap text-muted">{dateText(row.created_at)}</span> },
+                    ]}
+                  />
+                </div>
               </SectionCard>
             </>
           );

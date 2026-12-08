@@ -57,6 +57,34 @@ def test_client_submission_never_calls_provider(campaign):
     assert "No SMS has been sent" in campaign["submitted"]["message"]
 
 
+def test_single_number_test_sms_is_separate_and_admin_only(client, campaign, monkeypatch):
+    monkeypatch.setattr("app.aakashsms.AakashSMS.from_db", lambda db: FakeProvider())
+    FakeProvider.calls = []
+    response = client.post("/api/v1/admin/sms/test", headers=auth(campaign["admin_token"]), json={
+        "recipient": "9841234567", "message_text": "Test message",
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "submitted"
+    assert FakeProvider.calls == [(["9779841234567"], "Test message")]
+
+    # A client cannot use the administrative test-send endpoint.
+    forbidden = client.post("/api/v1/admin/sms/test", headers=auth(campaign["client_token"]), json={
+        "recipient": "9841234567", "message_text": "Not allowed",
+    })
+    assert forbidden.status_code == 403
+    assert len(FakeProvider.calls) == 1
+
+
+def test_single_number_test_sms_rejects_invalid_number(client, campaign, monkeypatch):
+    monkeypatch.setattr("app.aakashsms.AakashSMS.from_db", lambda db: FakeProvider())
+    FakeProvider.calls = []
+    response = client.post("/api/v1/admin/sms/test", headers=auth(campaign["admin_token"]), json={
+        "recipient": "not-a-number", "message_text": "Test message",
+    })
+    assert response.status_code == 400
+    assert FakeProvider.calls == []
+
+
 def test_approval_does_not_send_and_execution_requires_admin(client, campaign):
     approved = client.post(f"/api/v1/admin/sms-campaigns/{campaign['id']}/approve",
                            headers=auth(campaign["admin_token"]))

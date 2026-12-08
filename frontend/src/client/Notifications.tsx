@@ -28,6 +28,8 @@ import { ConfirmDialog, EmptyState, PageHeader } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { PushNotificationSettings } from "../components/PushNotificationSettings";
 import { NotificationPreferences } from "../components/NotificationPreferences";
+import GradientButton from "../components/kokonutui/gradient-button";
+import ParticleButton from "../components/kokonutui/particle-button";
 
 const kindMeta: Record<string, { icon: LucideIcon; tone: string }> = {
   request: { icon: ClipboardList, tone: "bg-sky-50 text-sky-700 ring-sky-100" },
@@ -88,15 +90,15 @@ export default function ClientNotifications() {
         title="Notifications"
         description="Updates about quotations, files, messages and campaigns."
         actions={
-          <button
-            className="cs-btn-secondary"
+          <GradientButton
+            className="h-10 rounded-xl px-4 text-sm"
             type="button"
             disabled={!hasUnread || markAll.isPending}
             onClick={() => setConfirmAll(true)}
+            icon={<Check size={15} />}
           >
-            <Check size={15} />
             Mark all as read
-          </button>
+          </GradientButton>
         }
       />
 
@@ -156,9 +158,9 @@ export default function ClientNotifications() {
                 }
                 action={
                   unreadOnly ? (
-                    <button className="cs-btn-secondary" type="button" onClick={() => setUnreadOnly(false)}>
+                    <GradientButton className="h-9 rounded-xl px-3 text-xs" type="button" onClick={() => setUnreadOnly(false)}>
                       View all notifications
-                    </button>
+                    </GradientButton>
                   ) : undefined
                 }
               />
@@ -216,15 +218,20 @@ export default function ClientNotifications() {
                             </Link>
                           )}
                           {!item.is_read && (
-                            <button
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
-                              type="button"
+                            <ParticleButton
+                              size="sm"
+                              variant="ghost"
+                              particles={false}
+                              className="h-8 min-h-8 rounded-lg px-2 text-xs text-muted hover:text-ink"
                               disabled={markRead.isPending}
-                              onClick={() => markRead.mutate(item.id)}
+                              onClick={() => markRead.mutateAsync(item.id)}
+                              pendingLabel="Marking read"
+                              successLabel="Read"
+                              errorLabel="Try again"
                             >
                               <Check size={13} />
                               Mark as read
-                            </button>
+                            </ParticleButton>
                           )}
                         </div>
                       </div>

@@ -12,6 +12,9 @@ import { useToast } from "../components/Toast";
 import { usePageMeta } from "../lib/pageMeta";
 import { ConfirmDialog, Field } from "../components/ui";
 import { Button, Input } from "../components/ui-lib";
+import { AmbientField } from "../components/animations/AmbientField";
+import { FloatingStatusCard } from "../components/animations/FloatingStatusCard";
+import CampaignLogo from "../components/CampaignLogo";
 
 function AuthCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   const reduceMotion = useReducedMotion();
@@ -19,6 +22,7 @@ function AuthCard({ title, description, children }: { title: string; description
     <div className="relative min-h-[100svh] overflow-hidden bg-[#f6f7f4] md:grid md:min-h-[100svh] md:grid-cols-[1.04fr_0.96fr]">
       {/* Left brand panel */}
       <aside className="relative isolate flex min-h-[250px] flex-col overflow-hidden bg-[#0a2f28] px-6 pb-4 pt-5 text-white sm:px-10 sm:pb-8 md:min-h-[100svh] md:px-7 md:py-8 lg:px-12 lg:py-10 xl:px-[5.5vw]">
+        <AmbientField variant="dark" className="absolute inset-0 z-0" />
         {/* Background image + gradients */}
         <div aria-hidden className="absolute inset-0 -z-20">
           <img
@@ -49,31 +53,10 @@ function AuthCard({ title, description, children }: { title: string; description
           to="/"
           className="relative z-10 flex w-fit items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
         >
-          <span className="relative">
-            <motion.span
-              aria-hidden
-              className="absolute -inset-1 rounded-[1.05rem] bg-emerald-300/25"
-              animate={reduceMotion ? undefined : { scale: [1, 1.08, 1], opacity: [0.35, 0.15, 0.35] }}
-              transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
-            />
-            <motion.img
-              src="/brand-mark.svg"
-              alt=""
-              aria-hidden
-              className="relative h-11 w-11 rounded-xl ring-1 ring-white/25 shadow-[0_8px_24px_rgba(0,0,0,.25)]"
-              initial={reduceMotion ? false : { rotate: -8, scale: 0.9, opacity: 0 }}
-              animate={reduceMotion ? undefined : { rotate: 0, scale: 1, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 260, damping: 18 }}
-              whileHover={reduceMotion ? undefined : { rotate: -6, scale: 1.05 }}
-            />
-          </span>
-          <span className="font-display text-[15px] font-extrabold tracking-tight">
-            Communication<span className="text-emerald-300">Portal</span>
-            <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[.2em] text-emerald-100/55">
-              Campaign operations platform
-            </span>
-          </span>
+          <CampaignLogo height={42} theme="dark" />
         </Link>
+
+        <FloatingStatusCard dark className="right-8 top-[42%] lg:right-10" icon={<FolderKanban size={16} />} eyebrow="Workspace pulse" title="Progress, in view" detail="A clear place for requests, approvals and delivery." />
 
         <div className="relative z-10 my-0 max-w-[580px] py-5 md:my-auto md:py-8 lg:py-12">
           <motion.div

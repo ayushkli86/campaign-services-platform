@@ -8,6 +8,42 @@ import { dateText, money, relativeTime } from "../lib/format";
 
 const IN_PROGRESS = ["working", "internal_review", "client_review", "revision_requested", "on_hold"];
 
+function ProjectStatusOverview({ projects }: { projects: Project[] }) {
+  const groups = [
+    { label: "In progress", count: projects.filter((item) => ["working", "internal_review"].includes(item.status)).length, color: "bg-indigo-500", dot: "bg-indigo-500" },
+    { label: "Awaiting your input", count: projects.filter((item) => ["information_required", "client_review", "revision_requested"].includes(item.status)).length, color: "bg-amber-500", dot: "bg-amber-500" },
+    { label: "In queue", count: projects.filter((item) => !["working", "internal_review", "information_required", "client_review", "revision_requested", "finished", "on_hold"].includes(item.status)).length, color: "bg-sky-500", dot: "bg-sky-500" },
+    { label: "On hold", count: projects.filter((item) => item.status === "on_hold").length, color: "bg-slate-400", dot: "bg-slate-400" },
+    { label: "Completed", count: projects.filter((item) => item.status === "finished").length, color: "bg-emerald-500", dot: "bg-emerald-500" },
+  ];
+
+  return (
+    <section className="cs-panel mt-6 p-5 sm:p-6" aria-labelledby="project-status-heading">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="project-status-heading" className="font-display text-base font-bold">Project overview</h2>
+          <p className="mt-1 text-sm text-muted">A live breakdown of your service requests.</p>
+        </div>
+        <span className="rounded-full border border-line bg-slate-50 px-3 py-1 text-xs font-semibold text-muted">{projects.length} total</span>
+      </div>
+      <div className="mt-5 flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={groups.map((group) => `${group.label}: ${group.count}`).join(", ")}>
+        {projects.length > 0 && groups.map((group) => group.count > 0 ? (
+          <span key={group.label} className={`${group.color} transition-[width] duration-300`} style={{ width: `${(group.count / projects.length) * 100}%` }} />
+        ) : null)}
+      </div>
+      <div className="mt-4 grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-5">
+        {groups.map((group) => (
+          <div key={group.label} className="flex min-w-0 items-center gap-2.5">
+            <span className={`size-2.5 shrink-0 rounded-full ${group.dot}`} aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate text-xs text-muted">{group.label}</span>
+            <span className="text-sm font-semibold tabular-nums">{group.count}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function ClientDashboard() {
   const projects = useApiQuery<Project[]>(["client", "projects"], "/client/projects", undefined, true, true);
   const quotations = useApiQuery<Quotation[]>(["client", "quotations"], "/client/quotations", undefined, true, true);
@@ -94,6 +130,8 @@ export default function ClientDashboard() {
                 )}
               </QueryPanel>
             </div>
+
+            <ProjectStatusOverview projects={data} />
 
             <div className="mt-7 grid gap-6 lg:grid-cols-[1.5fr_0.9fr]">
               <SectionCard

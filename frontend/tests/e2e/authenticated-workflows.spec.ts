@@ -82,6 +82,69 @@ test("administrator can sign in and reach the operations workspace", async ({ pa
   await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
 });
 
+test("workspace command palette searches and opens an allowed admin page", async ({ page }) => {
+  await mockAuthentication(page, "admin");
+  await signIn(page, "admin");
+
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Search workspace pages" });
+  await expect(search).toBeVisible();
+  await search.fill("invoices");
+  await expect(page.getByRole("option", { name: /invoices/i })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/admin\/invoices$/);
+});
+
+test("client command palette does not expose admin-only pages", async ({ page }) => {
+  await mockAuthentication(page, "client");
+  await signIn(page, "client");
+
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Search workspace pages" });
+  await expect(search).toBeVisible();
+  await search.fill("audit logs");
+  await expect(page.getByText(/no results for/i)).toBeVisible();
+});
+
+test("SMS gateway save reports its real async result through the promise toast", async ({ page }) => {
+  await mockAuthentication(page, "admin");
+  const gateway = { protocol: "https", ip: "192.0.2.10", port: "8443", token_configured: false, enabled: true, base_url: "https://192.0.2.10:8443" };
+  let saveAttempts = 0;
+  await page.route("**/api/v1/admin/sms-gateway", async (route) => {
+    if (route.request().method() === "PATCH") {
+      saveAttempts += 1;
+      if (saveAttempts === 1) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Temporary gateway failure" }) });
+        return;
+      }
+      const submitted = route.request().postDataJSON() as { protocol: string; ip: string; port: string; token: string };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...gateway, protocol: submitted.protocol, ip: submitted.ip, port: submitted.port, base_url: `${submitted.protocol}://${submitted.ip}:${submitted.port}`, token_configured: Boolean(submitted.token) }) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(gateway) });
+  });
+  await page.route("**/api/v1/admin/aakashsms/credits", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ enabled: false, status: "disabled", message: "Not configured" }) });
+  });
+  await page.route("**/api/v1/admin/email/status", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ configured: false, transport: "SMTP", secure_transport: false, sender_configured: false, public_url_configured: false }) });
+  });
+  await page.route("**/api/v1/public/settings", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ business_name: "Campaign Services", tagline: "", business_email: "", business_phone: "", business_address: "", currency: "NPR", timezone: "Asia/Kathmandu" }) });
+  });
+
+  await signIn(page, "admin");
+  await page.goto("/admin/settings/integrations");
+  await expect(page.getByRole("heading", { name: "Integrations" })).toBeVisible();
+  await page.getByLabel("Gateway IP or host").fill("192.0.2.20");
+  await page.getByLabel("Token", { exact: true }).fill("test-token");
+  await page.getByRole("button", { name: "Save gateway settings" }).click();
+  await expect(page.getByText("Temporary gateway failure")).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("SMS gateway settings saved.")).toBeVisible();
+  expect(saveAttempts).toBe(2);
+});
+
 test("administrator role is redirected away from the client portal", async ({ page }) => {
   await mockAuthentication(page, "admin");
   await signIn(page, "admin");

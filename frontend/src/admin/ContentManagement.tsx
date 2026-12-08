@@ -37,8 +37,15 @@ export default function ContentManagement() {
 
   return (
     <>
-      <PageHeader eyebrow="Operations center" title="Content management" description="Service categories shown in the public catalogue." />
-      <form className="cs-panel mb-5 grid gap-5 p-5 sm:grid-cols-2 sm:p-6" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+      <PageHeader eyebrow="Operations center" title="Content management" description="Manage the service categories displayed in the public catalogue." />
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(280px,0.82fr)_minmax(0,1.35fr)]">
+        <section className="cs-panel p-5 sm:p-6" aria-labelledby="category-form-heading">
+          <div className="mb-5">
+            <p className="cs-eyebrow">Catalogue setup</p>
+            <h2 id="category-form-heading" className="mt-1 font-display text-lg font-bold">{editing ? "Edit category" : "Add a category"}</h2>
+            <p className="mt-1 text-sm text-muted">Set the category name, public description and display order.</p>
+          </div>
+          <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
         <Field label="Type" error={form.formState.errors.type?.message}><input className="cs-input" {...form.register("type")} /></Field>
         <Field label="Name" error={form.formState.errors.name?.message}><input className="cs-input" {...form.register("name")} /></Field>
         <Field label="Description" error={form.formState.errors.description?.message}><textarea className="cs-input min-h-20" {...form.register("description")} /></Field>
@@ -47,12 +54,33 @@ export default function ContentManagement() {
         <div className="flex items-end gap-2">
           <button className="cs-btn-primary" type="submit" disabled={save.isPending}>{editing ? "Update category" : "Add category"}</button>
           {editing && <button className="cs-btn-secondary" type="button" onClick={() => { setEditing(null); form.reset(); }}>Cancel edit</button>}
-        </div>
-      </form>
-      <div className="cs-panel">
-        <QueryPanel query={categories} empty={<EmptyState title="No categories" description="Service categories will appear here." />}>
-          {(rows) => (
-            <DataTable
+            </div>
+          </form>
+        </section>
+        <section className="cs-panel min-w-0 overflow-hidden" aria-labelledby="category-list-heading">
+          <div className="border-b border-line p-5 sm:p-6">
+            <p className="cs-eyebrow">Public catalogue</p>
+            <h2 id="category-list-heading" className="mt-1 font-display text-lg font-bold">Service categories</h2>
+            <p className="mt-1 text-sm text-muted">Review active categories and adjust their display details.</p>
+          </div>
+          <QueryPanel query={categories} empty={<EmptyState title="No categories" description="Service categories will appear here." />}>
+            {(rows) => (
+              <>
+                <div className="grid grid-cols-2 gap-3 border-b border-line p-4 sm:grid-cols-3">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <p className="text-xs text-muted">Total categories</p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums">{rows.length}</p>
+                  </div>
+                  <div className="rounded-xl bg-emerald-50/70 p-3">
+                    <p className="text-xs text-emerald-800">Active</p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-900">{rows.filter((row) => row.is_active).length}</p>
+                  </div>
+                  <div className="col-span-2 rounded-xl bg-slate-50 p-3 sm:col-span-1">
+                    <p className="text-xs text-muted">Inactive</p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums">{rows.filter((row) => !row.is_active).length}</p>
+                  </div>
+                </div>
+                <DataTable
               rows={rows}
               rowKey={(row) => row.id}
               columns={[
@@ -63,9 +91,11 @@ export default function ContentManagement() {
                 { key: "active", header: "Status", cell: (row) => <StatusBadge value={row.is_active ? "active" : "inactive"} /> },
                 { key: "edit", header: "Action", cell: (row) => <button className="cs-btn-ghost" type="button" onClick={() => { setEditing(row.id); form.reset({ type: row.type, name: row.name, description: row.description, is_active: row.is_active, sort_order: row.sort_order }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</button> },
               ]}
-            />
-          )}
-        </QueryPanel>
+                />
+              </>
+            )}
+          </QueryPanel>
+        </section>
       </div>
     </>
   );

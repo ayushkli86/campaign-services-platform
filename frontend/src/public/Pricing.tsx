@@ -9,6 +9,8 @@ import type { PublicSettings } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { usePageMeta } from "../lib/pageMeta";
 import { CtaBand } from "../components/PublicSections";
+import ShiningButton from "../components/animata/button/shining-button";
+import LineByLineSlide from "../components/animata/text/line-by-line-slide";
 
 const steps = [
   { icon: ClipboardList, number: "01", title: "Tell us what you need", body: "Share the service, campaign goals, audience, scope and preferred timeline through your client portal." },
@@ -33,8 +35,8 @@ const faqs = [
 ];
 
 const reveal = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.55, ease: "easeOut" as const } },
+  hidden: { y: 18 },
+  visible: { y: 0, transition: { duration: 0.4, ease: "easeOut" as const } },
 };
 
 export default function Pricing() {
@@ -42,9 +44,11 @@ export default function Pricing() {
   const settings = useApiQuery<PublicSettings>(["public", "settings"], "/public/settings");
 
   return (
-    <div className="overflow-hidden bg-white text-ink">
+      <div className="overflow-hidden bg-white text-ink">
       {/* Hero */}
       <section className="relative isolate overflow-hidden bg-[#0d2924] text-white">
+        <img src="/images/billedin-pricing-hero.svg" alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-45" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0d2924]/95 via-[#0d2924]/78 to-[#0d2924]/38" />
         <div aria-hidden className="absolute inset-0 -z-10 opacity-[.12]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)", backgroundSize: "58px 58px" }} />
         <div aria-hidden className="absolute -right-40 -top-48 -z-10 h-[560px] w-[560px] rounded-full border border-emerald-100/10" />
         <div aria-hidden className="absolute -bottom-64 left-1/3 -z-10 h-[460px] w-[460px] rounded-full bg-emerald-400/10 blur-3xl" />
@@ -52,14 +56,14 @@ export default function Pricing() {
           <motion.div initial="hidden" animate="visible" variants={reveal} className="max-w-2xl">
             <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.2em] text-emerald-300"><Sparkles size={14} /> Straightforward pricing</p>
             <h1 className="mt-5 font-display text-5xl font-extrabold leading-[.98] tracking-[-.065em] sm:text-7xl">
-              A clear quote.<br /><span className="text-emerald-300">A confident start.</span>
+              <LineByLineSlide text="A clear quote. A confident start." accentText="A confident start." />
             </h1>
             <p className="mt-6 max-w-xl text-sm leading-7 text-white/65 sm:text-base sm:leading-8">
               Every brief is different. We price around the work you actually need, then put the scope and cost in writing before production begins.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">
               <Link to="/login" className="cs-btn min-h-[52px] bg-emerald-300 px-6 text-sm font-bold text-[#092a23] shadow-[0_12px_35px_rgba(16,185,129,.18)] transition hover:-translate-y-0.5 hover:bg-emerald-200">Request a quotation <ArrowUpRight size={17} /></Link>
-              <Link to="/services" className="cs-btn min-h-[52px] border border-white/20 bg-white/[.06] px-6 text-sm text-white backdrop-blur transition hover:bg-white/10">Explore services <ArrowRight size={16} /></Link>
+              <ShiningButton to="/services" />
             </div>
             <div className="mt-8 flex flex-wrap gap-x-7 gap-y-3 text-xs font-medium text-emerald-50/65">
               <span className="inline-flex items-center gap-2"><ShieldCheck size={15} className="text-emerald-300" /> No surprise checkout</span>
@@ -68,7 +72,7 @@ export default function Pricing() {
           </motion.div>
 
           {/* Quotation preview */}
-          <motion.div initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .7, delay: .12 }} className="relative mx-auto w-full max-w-md lg:ml-auto">
+          <motion.div initial={{ y: 18 }} animate={{ y: 0 }} transition={{ duration: .5, delay: .08 }} className="relative mx-auto w-full max-w-md lg:ml-auto">
             <div className="cs-float rounded-[28px] border border-white/15 bg-white/[.07] p-3 shadow-[0_35px_100px_rgba(0,0,0,.35)] backdrop-blur-sm">
               <div className="rounded-[20px] bg-white p-6 text-[#173b30] sm:p-7">
                 <div className="flex items-center justify-between gap-3">
@@ -107,7 +111,7 @@ export default function Pricing() {
             <article key={number} className="flex h-full flex-col rounded-[20px] border border-line bg-white p-6 shadow-[0_3px_14px_rgba(18,60,53,.045)] transition duration-300 hover:-translate-y-1 hover:border-brand-200 hover:shadow-panel-hover sm:p-8">
               <div className="flex items-center justify-between">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-700"><Icon size={22} strokeWidth={1.8} /></span>
-                <span className="font-display text-4xl font-black tracking-[-.06em] text-emerald-700/20">{number}</span>
+                <span aria-hidden="true" className="font-display text-4xl font-black tracking-[-.06em] text-emerald-800">{number}</span>
               </div>
               <h3 className="mt-7 font-display text-xl font-bold tracking-tight text-[#183b30]">{title}</h3>
               <p className="mt-3 flex-1 text-sm leading-7 text-muted">{body}</p>

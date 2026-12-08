@@ -6,7 +6,9 @@ import { useApiMutation, useApiQuery } from "../lib/query";
 import { dateText, label, money } from "../lib/format";
 import type { Quotation } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
-import { ConfirmDialog, DataTable, EmptyState, PageHeader, SectionCard, StatCard, StatusBadge } from "../components/ui";
+import AppleActivityCard, { type ActivityData } from "../components/kokonutui/apple-activity-card";
+import GradientButton from "../components/kokonutui/gradient-button";
+import { ConfirmDialog, DataTable, EmptyState, PageHeader, SectionCard, StatusBadge } from "../components/ui";
 import { useToast } from "../components/Toast";
 
 function isExpired(quote: Quotation) {
@@ -32,6 +34,7 @@ export default function ClientQuotations() {
   const rows = quotations.data ?? [];
   const pending = rows.filter((quote) => quote.status === "sent" && !isExpired(quote));
   const accepted = rows.filter((quote) => quote.status === "accepted");
+  const rejected = rows.filter((quote) => quote.status === "rejected");
   const currency = rows[0]?.currency ?? "NPR";
   const pendingValue = pending.reduce((total, quote) => total + Number(quote.total || 0), 0);
 
@@ -56,14 +59,23 @@ export default function ClientQuotations() {
       >
         {() => (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard
-                label="Awaiting your decision"
-                value={pending.length}
-                hint={pending.length > 0 ? `${money(pendingValue, currency)} quoted` : "Nothing needs action"}
+            <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(180px,0.55fr)]">
+              <AppleActivityCard
+                title="Quotation status"
+                titleAs="h3"
+                activities={[
+                  { label: "AWAITING DECISION", color: "#D97706", colorEnd: "#FBBF24", size: 196, current: pending.length, target: rows.length, unit: "QUOTES" },
+                  { label: "ACCEPTED", color: "#059669", colorEnd: "#34D399", size: 152, current: accepted.length, target: rows.length, unit: "QUOTES" },
+                  { label: "REJECTED", color: "#E11D48", colorEnd: "#FB7185", size: 108, current: rejected.length, target: rows.length, unit: "QUOTES" },
+                ] as ActivityData[]}
+                className="max-w-none rounded-2xl border border-line bg-white p-5 shadow-panel"
               />
-              <StatCard label="Accepted" value={accepted.length} hint="Approved by you" />
-              <StatCard label="All quotations" value={rows.length} hint="Full history" />
+              <div className="flex flex-col justify-center rounded-2xl border border-line bg-white p-5 shadow-panel">
+                <p className="text-xs text-muted">Awaiting decision value</p>
+                <p className="mt-2 font-display text-2xl font-bold tabular-nums">{money(pendingValue, currency)}</p>
+                <p className="mt-1 text-xs text-muted">{pending.length} quotation{pending.length === 1 ? "" : "s"} waiting for your response</p>
+                <div className="mt-4 border-t border-line pt-3 text-xs text-muted">{rows.length} quotation{rows.length === 1 ? "" : "s"} in your history</div>
+              </div>
             </div>
 
             {pending.length > 0 && (
@@ -126,22 +138,12 @@ export default function ClientQuotations() {
                     cell: (row) =>
                       row.status === "sent" && !isExpired(row) ? (
                         <div className="flex flex-wrap gap-1">
-                          <button
-                            className="cs-btn-ghost"
-                            type="button"
-                            onClick={() => setTarget({ id: row.id, action: "accept" })}
-                          >
-                            <Check size={14} />
+                          <GradientButton className="h-9 rounded-lg px-3 text-xs" type="button" onClick={() => setTarget({ id: row.id, action: "accept" })} icon={<Check size={14} />}>
                             Accept
-                          </button>
-                          <button
-                            className="inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-semibold text-danger transition-colors hover:bg-red-50"
-                            type="button"
-                            onClick={() => setTarget({ id: row.id, action: "reject" })}
-                          >
-                            <X size={14} />
+                          </GradientButton>
+                          <GradientButton className="h-9 rounded-lg px-3 text-xs" type="button" variant="orange" onClick={() => setTarget({ id: row.id, action: "reject" })} icon={<X size={14} />}>
                             Reject
-                          </button>
+                          </GradientButton>
                         </div>
                       ) : (
                         <span className="text-xs text-muted">

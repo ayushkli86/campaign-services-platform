@@ -1,7 +1,10 @@
 import uuid
+import html
 from datetime import date, datetime, timezone
+from urllib.parse import urljoin
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func, case
 from sqlalchemy.orm import Session, selectinload
 
@@ -11,6 +14,8 @@ from app.db import get_db
 from app.events import publish
 from app.models import (Invoice, InvoiceItem, Payment, Quotation, QuotationItem,
                         Refund, ServiceRequest, User)
+from app.config import settings
+from app.email_delivery import EmailDeliveryError, email_is_configured, send_transactional_email
 from app.schemas import (InvoiceIn, PaymentIn, QuotationIn, RefundIn)
 from app.security import current_user, require_roles
 from app.utils import money, notify, window_bounds
@@ -20,6 +25,10 @@ router = APIRouter(prefix="/api/v1")
 
 MANAGE = ("admin", "super_admin", "manager")
 FINANCE = ("admin", "super_admin")
+
+
+class InvoiceEmailIn(BaseModel):
+    note: str = Field(default="", max_length=2000)
 
 
 def _quotation_out(q, client_name: str | None = None):
@@ -223,6 +232,90 @@ def admin_invoices(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=2
         .order_by(Invoice.created_at.desc(), Invoice.id.desc()).offset(skip).limit(limit)
     ).all()
     return [_invoice_out(invoice, client_name) for invoice, client_name in rows]
+
+
+@router.post("/admin/invoices/{invoice_id}/email")
+def email_invoice(invoice_id: int, data: InvoiceEmailIn, db: Session = Depends(get_db),
+                  user: User = Depends(require_roles(*FINANCE))):
+    """Send a customer their secure portal invoice link using configured SMTP."""
+    if not email_is_configured():
+        raise HTTPException(503, "Email delivery is not configured yet")
+    invoice = db.scalar(
+        select(Invoice).options(selectinload(Invoice.items)).where(Invoice.id == invoice_id)
+    )
+    if not invoice:
+        raise HTTPException(404, "Invoice not found")
+    client = db.get(User, invoice.client_id)
+    if not client or not client.is_active or not client.email:
+        raise HTTPException(409, "The client does not have an active email address")
+
+    invoice_url = urljoin(
+        settings.public_app_url.rstrip("/") + "/",
+        f"client/invoices/{invoice.id}",
+    )
+    balance = max(0, invoice.total - invoice.amount_paid)
+    greeting = f"Hello {client.name},"
+    note = data.note.strip()
+    text_parts = [
+        greeting,
+        "Your invoice is ready in Communication Portal.",
+        f"Invoice: {invoice.public_id}",
+        f"Total: {invoice.currency} {invoice.total:,.0f}",
+        f"Amount paid: {invoice.currency} {invoice.amount_paid:,.0f}",
+        f"Outstanding balance: {invoice.currency} {balance:,.0f}",
+        f"Due date: {invoice.due_date or 'Not specified'}",
+        "",
+        f"View your invoice securely: {invoice_url}",
+        "Sign in to Communication Portal to review the invoice and available payment instructions. If you need help, reply to this email.",
+    ]
+    if note:
+        text_parts.extend(["", "Message from our team:", note])
+    safe_url = html.escape(invoice_url, quote=True)
+    item_rows = "".join(
+        "<tr>"
+        f"<td style='padding:9px 12px;border-bottom:1px solid #e8edf2'>{html.escape(item.description)}</td>"
+        f"<td style='padding:9px 12px;border-bottom:1px solid #e8edf2;text-align:right'>{item.quantity}</td>"
+        f"<td style='padding:9px 12px;border-bottom:1px solid #e8edf2;text-align:right'>{invoice.currency} {item.line_total:,.0f}</td>"
+        "</tr>"
+        for item in invoice.items
+    )
+    html_note = (
+        f"<div style='margin-top:20px;padding:14px;background:#f4f7f5;border-radius:10px'>"
+        f"<strong>Message from our team</strong><p>{html.escape(note).replace(chr(10), '<br>')}</p></div>"
+        if note else ""
+    )
+    html_body = (
+        "<div style='margin:0;background:#f5f7f8;padding:28px 12px;font-family:Arial,sans-serif;color:#17211c'>"
+        "<div style='max-width:620px;margin:auto;background:#fff;border:1px solid #e5ebe7;border-radius:16px;overflow:hidden'>"
+        "<div style='padding:24px 28px;background:#123c2b;color:#fff'><div style='font-size:12px;letter-spacing:1.5px;text-transform:uppercase;opacity:.8'>Communication Portal</div>"
+        "<h1 style='margin:10px 0 0;font-size:24px'>Your invoice is ready</h1></div>"
+        f"<div style='padding:28px'><p>{html.escape(greeting)}</p><p>Your invoice is ready to review securely in your portal.</p>"
+        f"<div style='padding:16px;background:#f4f7f5;border-radius:12px'><div style='font-size:12px;color:#617168'>INVOICE</div>"
+        f"<div style='font-size:20px;font-weight:700;margin:4px 0 14px'>{html.escape(invoice.public_id)}</div>"
+        f"<div style='display:flex;justify-content:space-between;margin:6px 0'><span>Total</span><strong>{invoice.currency} {invoice.total:,.0f}</strong></div>"
+        f"<div style='display:flex;justify-content:space-between;margin:6px 0'><span>Paid</span><strong>{invoice.currency} {invoice.amount_paid:,.0f}</strong></div>"
+        f"<div style='display:flex;justify-content:space-between;margin:6px 0'><span>Outstanding</span><strong>{invoice.currency} {balance:,.0f}</strong></div>"
+        f"<div style='margin-top:8px;color:#617168;font-size:13px'>Due date: {html.escape(invoice.due_date or 'Not specified')}</div></div>"
+        f"<h2 style='font-size:15px;margin:24px 0 8px'>Invoice items</h2><table style='width:100%;border-collapse:collapse;font-size:13px'>"
+        "<thead><tr><th style='text-align:left;padding:9px 12px;background:#f7f9f8'>Description</th><th style='text-align:right;padding:9px 12px;background:#f7f9f8'>Qty</th><th style='text-align:right;padding:9px 12px;background:#f7f9f8'>Amount</th></tr></thead>"
+        f"<tbody>{item_rows}</tbody></table>{html_note}"
+        f"<p style='margin:24px 0'><a href='{safe_url}' style='display:inline-block;background:#176b45;color:#fff;text-decoration:none;padding:13px 20px;border-radius:9px;font-weight:700'>View invoice and payment instructions</a></p>"
+        "<p style='font-size:13px;color:#617168'>Sign in to Communication Portal to review the invoice and available payment instructions. Reply to this email if you need assistance.</p>"
+        "</div><div style='padding:16px 28px;background:#f8faf9;color:#718078;font-size:11px'>This is an automated service email from Communication Portal.</div></div></div>"
+    )
+    try:
+        send_transactional_email(
+            client.email,
+            f"Your invoice {invoice.public_id} is ready",
+            "\n".join(text_parts),
+            html_body,
+        )
+    except EmailDeliveryError:
+        raise HTTPException(502, "Email could not be sent. Check the mail configuration and try again.")
+
+    record(db, user, "invoice_email_sent", "invoice", invoice.id, "", client.email)
+    db.commit()
+    return {"sent": True, "invoice_id": invoice.id, "recipient": client.email}
 
 
 @router.get("/client/invoices")

@@ -8,6 +8,8 @@ import { useApiQuery } from "../lib/query";
 import type { PublicSettings } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { usePageMeta } from "../lib/pageMeta";
+import ShiningButton from "../components/animata/button/shining-button";
+import LineByLineSlide from "../components/animata/text/line-by-line-slide";
 
 const principles = [
   { icon: Compass, title: "Purpose before production", body: "We start by understanding the outcome you need, then shape the work around your brief." },
@@ -31,8 +33,8 @@ const portalPoints = [
 ];
 
 const reveal = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.55, ease: "easeOut" as const } },
+  hidden: { y: 18 },
+  visible: { y: 0, transition: { duration: 0.4, ease: "easeOut" as const } },
 };
 
 export default function About() {
@@ -40,9 +42,11 @@ export default function About() {
   const settings = useApiQuery<PublicSettings>(["public", "settings"], "/public/settings");
 
   return (
-    <div className="overflow-hidden bg-white text-ink">
+      <div className="overflow-hidden bg-white text-ink">
       {/* Hero */}
       <section className="relative isolate overflow-hidden bg-[#0d2924] text-white">
+        <div aria-hidden="true" className="absolute inset-0 -z-20 bg-[radial-gradient(ellipse_at_78%_28%,rgba(52,211,153,.16),transparent_38%),radial-gradient(ellipse_at_18%_82%,rgba(139,92,246,.18),transparent_42%)]" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0d2924]/95 via-[#0d2924]/82 to-[#0d2924]/70" />
         <div aria-hidden className="absolute inset-0 -z-10 opacity-[.12]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)", backgroundSize: "58px 58px" }} />
         <div aria-hidden className="absolute -right-40 -top-48 -z-10 h-[560px] w-[560px] rounded-full border border-emerald-100/10" />
         <div aria-hidden className="absolute -bottom-64 left-1/3 -z-10 h-[460px] w-[460px] rounded-full bg-emerald-400/10 blur-3xl" />
@@ -50,18 +54,18 @@ export default function About() {
           <motion.div initial="hidden" animate="visible" variants={reveal} className="max-w-2xl">
             <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.2em] text-emerald-300"><Sparkles size={14} /> About us</p>
             <h1 className="mt-5 font-display text-5xl font-extrabold leading-[.98] tracking-[-.065em] sm:text-7xl">
-              Good campaigns need more than <span className="text-emerald-300">good ideas.</span>
+              <LineByLineSlide text="Good campaigns need more than good ideas." accentText="good ideas." />
             </h1>
             <p className="mt-6 max-w-xl text-sm leading-7 text-white/65 sm:text-base sm:leading-8">
               They need thoughtful planning, dependable creative work and a process that keeps every moving part clear.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">
-              <Link to="/services" className="cs-btn min-h-[52px] bg-emerald-300 px-6 text-sm font-bold text-[#092a23] shadow-[0_12px_35px_rgba(16,185,129,.18)] transition hover:-translate-y-0.5 hover:bg-emerald-200">Explore what we do <ArrowUpRight size={17} /></Link>
+              <ShiningButton to="/services" text="Explore what we do" className="h-[52px]" />
               <Link to="/contact" className="cs-btn min-h-[52px] border border-white/20 bg-white/[.06] px-6 text-sm text-white backdrop-blur transition hover:bg-white/10">Talk to our team <ArrowRight size={16} /></Link>
             </div>
           </motion.div>
 
-          <motion.div initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .7, delay: .12 }} className="relative mx-auto w-full max-w-lg lg:ml-auto">
+          <motion.div initial={{ y: 18 }} animate={{ y: 0 }} transition={{ duration: .5, delay: .08 }} className="relative mx-auto w-full max-w-lg lg:ml-auto">
             <div className="cs-float rounded-[28px] border border-white/15 bg-white/[.07] p-3 shadow-[0_35px_100px_rgba(0,0,0,.35)] backdrop-blur-sm">
               <div className="rounded-[20px] bg-[#123c35] p-6 sm:p-8">
                 <div className="flex items-center justify-between gap-3">
@@ -110,7 +114,7 @@ export default function About() {
         <div className="cs-container grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
           <div className="relative">
             <div className="overflow-hidden rounded-[28px] shadow-[0_25px_70px_rgba(18,60,53,.15)]">
-              <img src="/images/photo-1552664730-d307ca884978.jpg" alt="Team collaborating around a table" loading="lazy" className="aspect-[4/3] h-full w-full object-cover" />
+              <img src="/images/billedin-about-hero.svg" alt="Illustration of a collaborative team working together around a laptop" loading="lazy" className="aspect-[4/3] h-full w-full object-cover" />
             </div>
             <div className="absolute -bottom-5 right-4 max-w-[230px] rounded-2xl border border-line bg-white p-4 shadow-[0_18px_50px_rgba(18,60,53,.15)] sm:right-8">
               <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><Check size={16} /></span><span className="text-xs font-bold text-[#173b30]">Human review included</span></div>
@@ -128,7 +132,7 @@ export default function About() {
                 </li>
               ))}
             </ul>
-            <Link to="/login" className="cs-btn-primary mt-8 min-h-12 px-5 text-sm">Access your client portal <ArrowUpRight size={16} /></Link>
+            <ShiningButton to="/login" text="Access your client portal" className="mt-8 h-12 px-5 text-sm" />
           </div>
         </div>
       </section>

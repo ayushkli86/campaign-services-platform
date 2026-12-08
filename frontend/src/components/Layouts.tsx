@@ -1,36 +1,17 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ElementType, type MouseEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion, useScroll, useSpring } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from "motion/react";
 import { useScrollReveal } from "../lib/scrollReveal";
 import {
   ArrowUp,
   BarChart3,
-  Bell,
-  BriefcaseBusiness,
   CheckCircle2,
-  ClipboardList,
-  FileText,
-  FolderKanban,
-  Home,
-  Image,
-  LayoutDashboard,
-  LogOut,
   MapPin,
   Mail,
-  Megaphone,
   Menu,
-  MessageSquare,
   Paperclip,
   Phone,
-  Plug,
-  Receipt,
-  ScrollText,
-  Settings,
-  ShieldCheck,
-  Users,
-  Wallet,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { HIDDEN_ADMIN_PATH } from "../lib/adminPath";
@@ -39,15 +20,18 @@ import { relativeTime } from "../lib/format";
 import type { AppNotification, PublicSettings, Role } from "../lib/types";
 import { LoadingState } from "./ui";
 import { PushNotificationSettings } from "./PushNotificationSettings";
+import { LanguageSwitcher } from "../lib/language";
+import { PublicNavLink } from "./PublicNavLink";
+import ActionSearchBar, { type CommandItem } from "./kokonutui/action-search-bar";
+import SlideArrowButton from "./animata/button/slide-arrow-button";
+import RippleButton from "./animata/button/ripple-button";
+import { animatedIcons } from "./animated-icons";
+import CampaignLogo from "./CampaignLogo";
 
 function Brand({ to = "/", inverse = false }: { to?: string; inverse?: boolean }) {
   return (
-    <Link to={to} aria-label="Campaign Services home" className="group inline-flex items-center gap-2.5">
-      <img src="/brand-mark.svg" alt="" aria-hidden="true" className="h-9 w-9 rounded-xl shadow-sm transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-105" />
-      <span className={`font-display text-[17px] font-extrabold leading-none tracking-[-.045em] ${inverse ? "text-white" : "text-[#173b30]"}`}>
-        Campaign<span className={inverse ? "text-emerald-300" : "text-brand-600"}>Services</span>
-        {!inverse && <span className="mt-1 block text-[9px] font-bold uppercase tracking-[.2em] text-muted">Creative operations</span>}
-      </span>
+    <Link to={to} className="group inline-flex items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+      <CampaignLogo height={42} theme={inverse ? "dark" : "light"} className="transition-transform duration-300 group-hover:scale-[1.02]" />
     </Link>
   );
 }
@@ -103,8 +87,10 @@ function ScrollAids() {
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const isAuthPage = ["/login", "/register", "/reset-password", "/verify-email"].includes(location.pathname);
   const { user } = useAuth();
+  const reduceMotion = useReducedMotion();
   const publicMenuRef = useRef<HTMLElement>(null);
   const publicMenuTriggerRef = useRef<HTMLButtonElement>(null);
   useScrollReveal();
@@ -162,23 +148,17 @@ export function PublicLayout() {
           <Brand />
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
             {publicNav.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `relative rounded-lg px-3 py-2.5 text-[12px] font-bold transition-all duration-200 after:absolute after:bottom-1 after:left-3 after:right-3 after:h-0.5 after:origin-left after:scale-x-0 after:rounded-full after:bg-brand-500 after:transition-transform ${isActive ? "bg-brand-50/80 text-brand-800 after:scale-x-100" : "text-muted hover:bg-canvas hover:text-ink"}`}
-              >
-                {item.label}
-              </NavLink>
+              <PublicNavLink key={item.to} to={item.to} end={item.end} label={item.label} />
             ))}
           </nav>
           <div className="hidden items-center gap-2 lg:flex">
+            <LanguageSwitcher compact />
             {user ? (
               <Link className="cs-btn-primary min-h-11 px-5" to={home}>Open workspace <span aria-hidden>↗</span></Link>
             ) : (
               <>
-                <Link className="cs-btn-ghost px-4" to="/login">Sign in</Link>
-                <Link className="cs-btn-primary min-h-11 px-5" to="/register">Get started <span aria-hidden>↗</span></Link>
+                <RippleButton onClick={() => navigate("/login")}>Sign in</RippleButton>
+                <SlideArrowButton text="Get started" className="min-h-11" onClick={() => navigate("/register")} />
               </>
             )}
           </div>
@@ -196,7 +176,7 @@ export function PublicLayout() {
         </div>
         <AnimatePresence initial={false}>
           {open && (
-            <motion.div key="mobile-menu" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.24, ease: "easeOut" }} className="overflow-hidden lg:hidden">
+            <motion.div key="mobile-menu" initial={reduceMotion ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={reduceMotion ? undefined : { height: 0, opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.24, ease: "easeOut" }} className="overflow-hidden lg:hidden">
               <nav ref={publicMenuRef} id="public-mobile-navigation" className="border-t border-line bg-white px-5 py-4 shadow-panel lg:hidden" aria-label="Mobile navigation">
             <div className="grid gap-1">
               {publicNav.map((item) => (
@@ -210,17 +190,24 @@ export function PublicLayout() {
                   {item.label}
                 </NavLink>
               ))}
-              <Link className="cs-btn-primary mt-2" to={user ? home : "/login"} onClick={() => setOpen(false)}>
-                {user ? "Open workspace" : "Sign in"}
-              </Link>
+              {user ? (
+                <Link className="cs-btn-primary mt-2 min-h-12" to={home} onClick={() => setOpen(false)}>Open workspace <ArrowUp size={15} /></Link>
+              ) : (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <RippleButton className="min-h-12" onClick={() => { setOpen(false); navigate("/login"); }}>Sign in</RippleButton>
+                  <SlideArrowButton text="Get started" className="min-h-12 w-full justify-center" onClick={() => { setOpen(false); navigate("/register"); }} />
+                </div>
+              )}
+              <div className="mt-3 flex justify-end"><LanguageSwitcher /></div>
             </div>
           </nav>
             </motion.div>
           )}
         </AnimatePresence>
       </header>}
+      {isAuthPage && <div className="fixed right-4 top-4 z-50"><LanguageSwitcher /></div>}
       <main id="main-content" tabIndex={-1} className={isAuthPage ? "min-h-[100svh] outline-none" : "flex-1 outline-none"}>
-        <motion.div key={location.pathname} initial={isAuthPage ? false : { opacity: 0, y: 10 }} animate={isAuthPage ? undefined : { opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: "easeOut" }}>
+        <motion.div key={location.pathname} initial={isAuthPage ? false : { y: 8 }} animate={isAuthPage ? undefined : { y: 0 }} transition={{ duration: 0.28, ease: "easeOut" }}>
           <Outlet />
         </motion.div>
       </main>
@@ -272,63 +259,77 @@ export function PublicLayout() {
   );
 }
 
-type NavItem = { to: string; label: string; icon: LucideIcon; roles?: Role[]; group?: string };
+type NavItem = { to: string; label: string; icon: ElementType; roles?: Role[]; group?: string };
 
 const clientNav: NavItem[] = [
-  { to: "/client/dashboard", label: "Dashboard", icon: LayoutDashboard, group: "Workspace" },
-  { to: "/client/projects", label: "Projects", icon: FolderKanban, group: "Workspace" },
-  { to: "/client/messages", label: "Messages", icon: MessageSquare, group: "Workspace" },
-  { to: "/client/notifications", label: "Notifications", icon: Bell, group: "Workspace" },
-  { to: "/client/services", label: "Services", icon: BriefcaseBusiness, group: "Services & files" },
-  { to: "/client/request-service", label: "Request a service", icon: ClipboardList, group: "Services & files" },
-  { to: "/client/deliverables", label: "Deliverables", icon: Paperclip, group: "Services & files" },
-  { to: "/client/quotations", label: "Quotations", icon: FileText, group: "Billing" },
-  { to: "/client/invoices", label: "Invoices", icon: Receipt, group: "Billing" },
-  { to: "/client/payment-history", label: "Payment history", icon: Wallet, group: "Billing" },
-  { to: "/client/profile", label: "Profile", icon: Users, group: "Account" },
-  { to: "/client/support", label: "Support", icon: Phone, group: "Account" },
+  { to: "/client/dashboard", label: "Dashboard", icon: animatedIcons.dashboard, group: "Workspace" },
+  { to: "/client/projects", label: "Projects", icon: animatedIcons.folder, group: "Workspace" },
+  { to: "/client/messages", label: "Messages", icon: animatedIcons.messages, group: "Workspace" },
+  { to: "/client/notifications", label: "Notifications", icon: animatedIcons.bell, group: "Workspace" },
+  { to: "/client/services", label: "Services", icon: animatedIcons.briefcase, group: "Services & files" },
+  { to: "/client/request-service", label: "Request a service", icon: animatedIcons.checklist, group: "Services & files" },
+  { to: "/client/deliverables", label: "Deliverables", icon: animatedIcons.attachment, group: "Services & files" },
+  { to: "/client/quotations", label: "Quotations", icon: animatedIcons.document, group: "Billing" },
+  { to: "/client/invoices", label: "Invoices", icon: animatedIcons.receipt, group: "Billing" },
+  { to: "/client/payment-history", label: "Payment history", icon: animatedIcons.wallet, group: "Billing" },
+  { to: "/client/profile", label: "Profile", icon: animatedIcons.users, group: "Account" },
+  { to: "/client/support", label: "Support", icon: animatedIcons.support, group: "Account" },
 ];
 
 const adminNav: NavItem[] = [
   // Work — prioritised actions and the live pipeline
-  { to: "/admin/dashboard", label: "Work", icon: LayoutDashboard, group: "Work" },
-  { to: "/admin/projects", label: "Projects", icon: FolderKanban, group: "Work" },
-  { to: "/admin/queues", label: "Service queues", icon: ClipboardList, group: "Work" },
-  { to: "/admin/messages", label: "Messages", icon: MessageSquare, group: "Work" },
-  { to: "/admin/revisions", label: "Revisions", icon: ClipboardList, group: "Work" },
-  { to: "/admin/workflows", label: "Workflows", icon: ClipboardList, group: "Work" },
-  { to: "/admin/sms-queue", label: "SMS queue", icon: MessageSquare, roles: ["admin", "super_admin", "manager"], group: "Work" },
+  { to: "/admin/dashboard", label: "Work", icon: animatedIcons.dashboard, group: "Work" },
+  { to: "/admin/projects", label: "Projects", icon: animatedIcons.folder, group: "Work" },
+  { to: "/admin/queues", label: "Service queues", icon: animatedIcons.checklist, group: "Work" },
+  { to: "/admin/messages", label: "Messages", icon: animatedIcons.messages, group: "Work" },
+  { to: "/admin/revisions", label: "Revisions", icon: animatedIcons.document, group: "Work" },
+  { to: "/admin/workflows", label: "Workflows", icon: animatedIcons.workflow, group: "Work" },
+  { to: "/admin/sms-queue", label: "SMS queue", icon: animatedIcons.messages, roles: ["admin", "super_admin", "manager"], group: "Work" },
 
   // People
-  { to: "/admin/clients", label: "Clients", icon: Users, group: "People" },
-  { to: "/admin/follow-ups", label: "Follow-ups", icon: ClipboardList, group: "People" },
-  { to: "/admin/staff", label: "Staff", icon: Users, roles: ["admin", "super_admin", "manager"], group: "People" },
-  { to: "/admin/contact-messages", label: "Contact messages", icon: Mail, roles: ["admin", "super_admin", "manager"], group: "People" },
+  { to: "/admin/clients", label: "Clients", icon: animatedIcons.users, group: "People" },
+  { to: "/admin/follow-ups", label: "Follow-ups", icon: animatedIcons.checklist, group: "People" },
+  { to: "/admin/staff", label: "Staff", icon: animatedIcons.users, roles: ["admin", "super_admin", "manager"], group: "People" },
+  { to: "/admin/contact-messages", label: "Contact messages", icon: animatedIcons.mail, roles: ["admin", "super_admin", "manager"], group: "People" },
 
   // Billing
-  { to: "/admin/quotations", label: "Quotations", icon: FileText, roles: ["admin", "super_admin", "manager"], group: "Billing" },
-  { to: "/admin/invoices", label: "Invoices", icon: Receipt, roles: ["admin", "super_admin", "manager"], group: "Billing" },
-  { to: "/admin/payments", label: "Payments", icon: Wallet, roles: ["admin", "super_admin"], group: "Billing" },
-  { to: "/admin/reports", label: "Reports", icon: BarChart3, roles: ["admin", "super_admin", "manager"], group: "Billing" },
+  { to: "/admin/quotations", label: "Quotations", icon: animatedIcons.document, roles: ["admin", "super_admin", "manager"], group: "Billing" },
+  { to: "/admin/invoices", label: "Invoices", icon: animatedIcons.receipt, roles: ["admin", "super_admin", "manager"], group: "Billing" },
+  { to: "/admin/payments", label: "Payments", icon: animatedIcons.wallet, roles: ["admin", "super_admin"], group: "Billing" },
+  { to: "/admin/reports", label: "Reports", icon: animatedIcons.chart, roles: ["admin", "super_admin", "manager"], group: "Billing" },
 
   // Content
-  { to: "/admin/deliverables", label: "Deliverables", icon: Paperclip, group: "Content" },
-  { to: "/admin/portfolio", label: "Portfolio", icon: Image, roles: ["admin", "super_admin", "manager"], group: "Content" },
-  { to: "/admin/announcements", label: "Announcements", icon: Megaphone, roles: ["admin", "super_admin", "manager"], group: "Content" },
-  { to: "/admin/content-management", label: "Content management", icon: ClipboardList, roles: ["admin", "super_admin", "manager"], group: "Content" },
-  { to: "/admin/notifications", label: "Notifications", icon: Bell, group: "Content" },
+  { to: "/admin/deliverables", label: "Deliverables", icon: animatedIcons.attachment, group: "Content" },
+  { to: "/admin/portfolio", label: "Portfolio", icon: animatedIcons.image, roles: ["admin", "super_admin", "manager"], group: "Content" },
+  { to: "/admin/announcements", label: "Announcements", icon: animatedIcons.megaphone, roles: ["admin", "super_admin", "manager"], group: "Content" },
+  { to: "/admin/content-management", label: "Content management", icon: animatedIcons.checklist, roles: ["admin", "super_admin", "manager"], group: "Content" },
+  { to: "/admin/notifications", label: "Notifications", icon: animatedIcons.bell, group: "Content" },
 
   // System
-  { to: "/admin/audit-logs", label: "Audit logs", icon: ScrollText, roles: ["admin", "super_admin"], group: "System" },
-  { to: "/admin/settings", label: "Settings", icon: Settings, roles: ["admin", "super_admin"], group: "System" },
-  { to: "/admin/settings/integrations", label: "Integrations", icon: Plug, roles: ["admin", "super_admin"], group: "System" },
-  { to: "/admin/settings/permissions", label: "Permissions", icon: ShieldCheck, roles: ["admin", "super_admin"], group: "System" },
+  { to: "/admin/audit-logs", label: "Audit logs", icon: animatedIcons.audit, roles: ["admin", "super_admin"], group: "System" },
+  { to: "/admin/settings", label: "Settings", icon: animatedIcons.settings, roles: ["admin", "super_admin"], group: "System" },
+  { to: "/admin/settings/integrations", label: "Integrations", icon: animatedIcons.integrations, roles: ["admin", "super_admin"], group: "System" },
+  { to: "/admin/settings/permissions", label: "Permissions", icon: animatedIcons.permissions, roles: ["admin", "super_admin"], group: "System" },
 ];
 
 /** Bell in the workspace header: unread count plus a detailed popup on click. */
 function NotificationBell({ hrefFor }: { hrefFor: (to: string) => string }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
   const isClient = user?.role === "client";
   const path = isClient ? "/client/notifications" : "/admin/notifications";
   const query = useApiQuery<AppNotification[]>(
@@ -346,22 +347,25 @@ function NotificationBell({ hrefFor }: { hrefFor: (to: string) => string }) {
     <div className="relative">
       <button
         type="button"
+        ref={triggerRef}
         aria-label={`Notifications, ${unread} unread`}
         aria-expanded={open}
+        aria-controls="workspace-notification-popover"
         className="relative rounded-lg p-2.5 text-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
         onClick={() => setOpen((value) => !value)}
       >
-        <Bell size={20} />
+        <animatedIcons.bell size={20} isAnimated={!reduceMotion} />
         {unread > 0 && (
           <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </button>
+      <AnimatePresence>
       {open && (
         <>
-          <div className="fixed inset-0 z-40" aria-hidden onClick={() => setOpen(false)} />
-          <div className="cs-panel absolute right-0 top-11 z-50 w-[min(360px,calc(100vw-2rem))] overflow-hidden p-0 shadow-pop">
+          <motion.div key="notification-dismiss-layer" className="fixed inset-0 z-40" aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
+          <motion.div key="notification-popover" id="workspace-notification-popover" role="region" aria-label="Recent notifications" initial={reduceMotion ? false : { opacity: 0, y: -7, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduceMotion ? undefined : { opacity: 0, y: -5, scale: 0.98 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} className="cs-panel absolute right-0 top-11 z-50 w-[min(360px,calc(100vw-2rem))] origin-top-right overflow-hidden p-0 shadow-pop">
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
               <span className="font-display font-bold">Notifications</span>
               <span
@@ -409,14 +413,16 @@ function NotificationBell({ hrefFor }: { hrefFor: (to: string) => string }) {
             >
               View all notifications
             </Link>
-          </div>
+          </motion.div>
         </>
       )}
+      </AnimatePresence>
     </div>
   );
 }
 
 function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; base?: string }) {
+  const reduceMotion = useReducedMotion();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -479,6 +485,14 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
   // the obscured URL, rewrite them so navigation stays under that base.
   const hrefFor = (to: string) =>
     base ? `${base}${to.startsWith("/admin") ? to.slice("/admin".length) : `/${to}`}` : to;
+  const commandItems: CommandItem[] = visible.map(({ to, label: itemLabel, icon: Icon, group }) => ({
+    id: to,
+    label: itemLabel,
+    icon: <Icon className="size-4" isAnimated={!reduceMotion} />,
+    group: group ?? "Workspace",
+    keywords: [group ?? "", title],
+    href: hrefFor(to),
+  }));
 
   // Page-level links are written against /admin. Keep their rendered href on
   // the hidden base too, so copy-link and open-in-new-tab behave the same way.
@@ -539,15 +553,20 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
                   to={hrefFor(to)}
                   onClick={() => setOpen(false)}
                   className={({ isActive }) =>
-                    `group flex min-h-10 items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
+                    `group relative isolate flex min-h-10 items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
                       isActive
                         ? "bg-emerald-500/15 text-white shadow-[inset_2px_0_0_#55c99a]"
                         : "text-emerald-50/70 hover:bg-white/[0.07] hover:text-white"
                     }`
                   }
                 >
-                  <Icon size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
-                  {itemLabel}
+                  {({ isActive }) => (
+                    <>
+                      {isActive && <motion.span layoutId="workspace-nav-active" aria-hidden="true" className="absolute inset-0 -z-10 rounded-lg bg-emerald-500/15" transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }} />}
+                      <Icon size={17} isAnimated={!reduceMotion} className="relative shrink-0 opacity-80 group-hover:opacity-100" />
+                      <span className="relative">{itemLabel}</span>
+                    </>
+                  )}
                 </NavLink>
               ))}
             </div>
@@ -568,7 +587,7 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
             navigate("/");
           }}
         >
-          <LogOut size={16} /> Sign out
+          <animatedIcons.logOut size={16} isAnimated={!reduceMotion} /> Sign out
         </button>
       </div>
     </div>
@@ -577,19 +596,25 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
   return (
     <div className="min-h-screen bg-canvas lg:flex" onClick={handleAdminLinkClick}>
       <aside className="hidden w-[272px] shrink-0 bg-[#123c35] lg:sticky lg:top-0 lg:block lg:h-screen">{sidebar}</aside>
+      <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex bg-slate-900/50 lg:hidden" onMouseDown={() => setOpen(false)}>
-          <aside
+        <motion.div key="workspace-mobile-drawer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} className="fixed inset-0 z-50 flex bg-slate-900/50 lg:hidden" onMouseDown={() => setOpen(false)}>
+          <motion.aside
             ref={mobileDrawerRef}
             id="workspace-mobile-navigation"
             className="h-full w-[min(18rem,calc(100vw-2rem))] bg-[#123c35] shadow-2xl"
             aria-label={`${title} mobile navigation`}
+            initial={reduceMotion ? false : { x: -24 }}
+            animate={{ x: 0 }}
+            exit={{ x: -24 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}
             onMouseDown={(event) => event.stopPropagation()}
           >
             {sidebar}
-          </aside>
-        </div>
+          </motion.aside>
+        </motion.div>
       )}
+      </AnimatePresence>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line/80 bg-white/90 px-3 backdrop-blur-xl sm:gap-3 sm:px-7">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -602,13 +627,26 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
               onClick={() => setOpen(true)}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink transition hover:bg-brand-50 lg:hidden"
             >
-              <Menu size={22} />
+              <animatedIcons.menu size={22} isAnimated={!reduceMotion} />
             </button>
             <span className="truncate text-sm font-semibold">{title}</span>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:gap-4">
+            <div className="w-[136px] shrink-0 sm:min-w-0 sm:flex-1 sm:max-w-[280px]">
+              <ActionSearchBar
+                items={commandItems}
+                defaultRecent={[]}
+                shortcut
+                label="Search workspace pages"
+                placeholder="Search pages…"
+                onSelect={(item) => {
+                  if (item.href) navigate(item.href);
+                }}
+              />
+            </div>
+            <LanguageSwitcher compact />
             <NotificationBell hrefFor={hrefFor} />
-            <Link to="/" className="whitespace-nowrap text-[11px] text-brand-600 sm:text-xs">Website</Link>
+            <Link to="/" className="hidden whitespace-nowrap text-[11px] text-brand-600 sm:inline sm:text-xs">Website</Link>
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1320px] min-w-0 px-4 py-6 sm:px-8 sm:py-9">

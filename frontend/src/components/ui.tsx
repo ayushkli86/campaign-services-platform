@@ -2,6 +2,7 @@ import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type 
 import { AlertTriangle, Inbox, Loader2, X } from "lucide-react";
 import { label } from "../lib/format";
 import { errorMessage } from "../lib/api";
+import { motion, useReducedMotion } from "motion/react";
 
 export function LoadingState({ message = "Loading…", fullPage = false }: { message?: string; fullPage?: boolean }) {
   return (
@@ -35,15 +36,16 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 }
 
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center" role="status" aria-live="polite">
+    <motion.div initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.24 }} className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center" role="status" aria-live="polite">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100" aria-hidden="true">
         <Inbox size={22} className="text-slate-400" />
       </span>
       <h3 className="font-display text-base font-bold">{title}</h3>
       {description && <p className="max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
-    </div>
+    </motion.div>
   );
 }
 
@@ -160,6 +162,7 @@ export function DataTable<T>({
   emptyDescription?: string;
   rowKey?: (row: T, index: number) => string | number;
 }) {
+  const reduceMotion = useReducedMotion();
   if (rows.length === 0) return <EmptyState title={emptyTitle} description={emptyDescription} />;
 
   const hasResponsiveColumns = columns.some((column) => column.hideBelow);
@@ -172,8 +175,11 @@ export function DataTable<T>({
   };
 
   return (
-    <div
+    <motion.div
       className="overflow-x-auto -mx-1 sm:mx-0"
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduceMotion ? 0 : 0.22 }}
       role="region"
       aria-label="Records table"
       aria-describedby={hasResponsiveColumns ? scrollHintId : undefined}
@@ -199,7 +205,7 @@ export function DataTable<T>({
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={rowKey ? rowKey(row, index) : index} className="transition-colors hover:bg-brand-50/50">
+            <motion.tr key={rowKey ? rowKey(row, index) : index} initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.18, delay: reduceMotion ? 0 : Math.min(index * 0.018, 0.16) }} className="transition-colors hover:bg-brand-50/50">
               {columns.map((column) => (
                 <td
                   key={column.key}
@@ -208,11 +214,11 @@ export function DataTable<T>({
                   {column.cell(row)}
                 </td>
               ))}
-            </tr>
+            </motion.tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </motion.div>
   );
 }
 
@@ -254,9 +260,14 @@ export function SectionCard({
   padded?: boolean;
   className?: string;
 }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <section
+    <motion.section
       className={`cs-panel ${className}`}
+      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={reduceMotion ? undefined : { y: -1 }}
+      transition={{ duration: reduceMotion ? 0 : 0.26 }}
       aria-label={typeof title === "string" ? title : undefined}
     >
       {(title || actions) && (
@@ -269,27 +280,29 @@ export function SectionCard({
         </div>
       )}
       <div className={padded ? "p-5 sm:p-6" : ""}>{children}</div>
-    </section>
+    </motion.section>
   );
 }
 
 export function FilterBar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="mb-6 flex flex-col gap-3 rounded-xl border border-line bg-white p-4 shadow-panel sm:flex-row sm:items-end sm:justify-between">
+    <motion.div initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.22 }} className="mb-6 flex flex-col gap-3 rounded-xl border border-line bg-white p-4 shadow-panel sm:flex-row sm:items-end sm:justify-between">
       <div className="flex flex-1 flex-wrap items-end gap-3">{children}</div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+    </motion.div>
   );
 }
 
 export function StatCard({ label: cardLabel, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="cs-panel p-5 sm:p-6">
+    <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} whileHover={reduceMotion ? undefined : { y: -2 }} transition={{ duration: reduceMotion ? 0 : 0.25 }} className="cs-panel p-5 sm:p-6">
       <span aria-hidden className="mb-4 block h-1 w-10 rounded-full bg-brand-500/70" />
       <p className="text-xs font-medium text-muted">{cardLabel}</p>
       <p className="mt-2 font-display text-[26px] font-bold tracking-tight tabular-nums">{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
-    </div>
+    </motion.div>
   );
 }
 
@@ -346,6 +359,7 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  const reduceMotion = useReducedMotion();
   const dialogTitleId = useId();
   const dialogDescriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -409,14 +423,17 @@ export function ConfirmDialog({
   const ready = requireText ? typed === requireText : true;
 
   return (
-    <div
+    <motion.div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+      initial={reduceMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduceMotion ? 0 : 0.16 }}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
@@ -424,6 +441,9 @@ export function ConfirmDialog({
         aria-describedby={dialogDescriptionId}
         aria-busy={busy}
         className="cs-panel w-full max-w-lg p-5 shadow-pop"
+        initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -454,7 +474,7 @@ export function ConfirmDialog({
             {busy ? "Working…" : confirmLabel}
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
