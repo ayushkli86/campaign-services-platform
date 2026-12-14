@@ -51,6 +51,47 @@ test("client dashboard shows a live project status breakdown", async ({ page }) 
   await expect(page.getByText("Completed").last()).toBeVisible();
 });
 
+test("admin project list leads with the project title in mobile cards", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const admin = { id: 702, name: "E2E Administrator", email: "admin@example.test", role: "admin" };
+  await page.route("**/api/v1/auth/login", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ access_token: "e2e-admin-token", token_type: "bearer", user: admin }) });
+  });
+  await page.route("**/api/v1/auth/me", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(admin) });
+  });
+  await page.route("**/api/v1/admin/projects**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([{ id: 31, public_id: "REQ-0031", title: "Mobile-first campaign identity", service_type: "graphic_design", status: "working", queue_key: "design", client_id: 701, deadline: "2026-12-20", created_at: "2026-12-01T09:00:00Z" }]),
+    });
+  });
+  await page.route("**/api/v1/events/cursor", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cursor: 0 }) });
+  });
+  await page.route("**/api/v1/events**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ events: [], cursor: 0 }) });
+  });
+  await page.route("**/api/v1/public/settings", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ business_name: "Campaign Services", currency: "NPR", timezone: "Asia/Kathmandu" }) });
+  });
+
+  await page.goto("/login");
+  await page.getByLabel("Email address").fill(admin.email);
+  await page.locator('input[name="password"]').fill("A-Strong-E2E-Password-123!");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.goto("/admin/projects");
+
+  const mobileRecords = page.getByRole("list", { name: "Records" });
+  await expect(mobileRecords.getByText("Mobile-first campaign identity")).toBeVisible();
+  await expect(mobileRecords.getByText("REQ-0031")).toBeVisible();
+  await expect(mobileRecords.getByText("Graphic design")).toBeVisible();
+  await expect(page.getByRole("table")).toBeHidden();
+  const widths = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: window.innerWidth }));
+  expect(widths.document).toBeLessThanOrEqual(widths.viewport);
+});
+
 test("client project list uses compact cards on mobile and keeps request links", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareClient(page);

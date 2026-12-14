@@ -57,6 +57,12 @@
   .cs-overdue { @apply font-semibold text-danger; }
   .cs-mobile-scroll-hint { @apply text-[11px] text-muted sm:hidden; }
   .cs-table-wrap { @apply w-full max-w-full overflow-x-auto overscroll-x-contain; scrollbar-width: thin; }
+  .cs-mobile-record { @apply min-w-0 overflow-hidden rounded-2xl border border-line bg-white p-4 shadow-[0_1px_3px_rgba(18,60,53,.045)]; }
+  .cs-mobile-record__primary { @apply min-w-0 break-words text-sm font-semibold text-ink; }
+  .cs-mobile-record__details { @apply mt-3 grid gap-2.5 border-t border-line/80 pt-3; }
+  .cs-mobile-record__field { @apply grid min-w-0 grid-cols-[minmax(5.25rem,0.8fr)_minmax(0,1.5fr)] items-start gap-3 text-sm; }
+  .cs-mobile-record__field dt { @apply text-xs font-medium text-muted; }
+  .cs-mobile-record__field dd { @apply min-w-0 break-words text-right text-sm font-medium text-ink; }
 }
 
 /* Shared responsive guardrails for public pages and both workspace portals. */
@@ -64,6 +70,27 @@
   .cs-container { padding-inline: 1rem; }
   .cs-panel { border-radius: 1rem; }
   .cs-table-wrap { margin-inline: -0.25rem; width: calc(100% + 0.5rem); }
+  .cs-btn, .cs-btn-primary, .cs-btn-secondary, .cs-btn-danger { min-height: 44px; }
+  .cs-input { min-height: 46px; font-size: 16px; }
+  .cs-mobile-record__field { grid-template-columns: minmax(5rem, .75fr) minmax(0, 1.25fr); }
+  .cs-mobile-record__field dd > * { max-width: 100%; }
+  /* Preserve the desktop visual language while giving phone layouts their own
+     rhythm: less dead space, stable two-column summaries and full-width CTAs. */
+  .cs-page-enter { animation-duration: .32s; }
+  main > div { min-width: 0; }
+  main .cs-btn, main .cs-btn-primary, main .cs-btn-secondary, main .cs-btn-danger { max-width: 100%; }
+  main header > div:last-child > a,
+  main header > div:last-child > button { flex: 1 1 auto; justify-content: center; }
+  .cs-mobile-record { padding: .875rem; }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .cs-card-link:hover { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
 @keyframes cs-float-in {

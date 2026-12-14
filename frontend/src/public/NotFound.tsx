@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Compass } from "lucide-react";
+import { ArrowUpRight, Compass } from "lucide-react";
 import { usePageMeta } from "../lib/pageMeta";
 import { btnGhostDark, btnPrimaryDark } from "../components/PublicSections";
 import ShiningButton from "../components/animata/button/shining-button";

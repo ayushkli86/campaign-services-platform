@@ -9,7 +9,8 @@ def test_client_submission_never_sends_sms():
 
 def test_ambiguous_submission_is_not_auto_retried():
     source = open("app/main.py", encoding="utf-8").read()
-    assert 'c.status = "unknown"' in source
+    assert 'campaign.status = "unknown"' in source
     assert "Do not retry until reconciled with provider" in source
-    assert "db.rollback()" in source
+    assert "def _persist_sms_unknown" in source
+    assert "with SessionLocal() as db" in source
     assert "with_for_update()" in source

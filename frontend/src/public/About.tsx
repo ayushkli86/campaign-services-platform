@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import {
-  ArrowRight, ArrowUpRight, BadgeCheck, Check, Clock3, Compass, Layers3, Mail, MapPin,
+  ArrowRight, BadgeCheck, Check, Clock3, Compass, Layers3, Mail, MapPin,
   Phone, ShieldCheck, Sparkles, Users2,
 } from "lucide-react";
 import { useApiQuery } from "../lib/query";

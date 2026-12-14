@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     app_env: str = "development"
     secret_key: str = "development-only-change-me"
     database_url: str = "sqlite:///./campaign.db"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout: int = 10
+    db_pool_recycle: int = 1800
     redis_url: str = "redis://localhost:6379/0"
     access_token_minutes: int = 60
     admin_email: str = "admin@example.com"
@@ -51,6 +55,14 @@ class Settings(BaseSettings):
             return self
 
         problems = []
+        if not 1 <= self.db_pool_size <= 50:
+            problems.append("DB_POOL_SIZE must be between 1 and 50")
+        if not 0 <= self.db_max_overflow <= 100:
+            problems.append("DB_MAX_OVERFLOW must be between 0 and 100")
+        if not 1 <= self.db_pool_timeout <= 60:
+            problems.append("DB_POOL_TIMEOUT must be between 1 and 60 seconds")
+        if not 60 <= self.db_pool_recycle <= 86400:
+            problems.append("DB_POOL_RECYCLE must be between 60 and 86400 seconds")
         if bool(self.vapid_public_key.strip()) != bool(self.vapid_private_key.strip()):
             problems.append("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be configured together")
         if self.smtp_host:

@@ -171,6 +171,8 @@ export default function AdminInvoices() {
             <DataTable
               rows={rows}
               rowKey={(row) => row.id}
+              mobileTitleKey="id"
+              mobileTitle={(row) => <div className="min-w-0"><p className="font-semibold text-ink">{row.public_id}</p><p className="mt-1 break-words text-xs font-normal text-muted">{row.client_name || `Client #${row.client_id}`}</p></div>}
               columns={[
                 { key: "id", header: "Invoice", cell: (row) => <span className="font-semibold">{row.public_id}</span> },
                 { key: "request", header: "Request", hideBelow: "md", cell: (row) => `#${row.request_id}` },
@@ -187,7 +189,7 @@ export default function AdminInvoices() {
                 {
                   key: "actions",
                   header: "Actions",
-                  cell: (row) => <div className="flex flex-wrap items-center gap-2">{canSendEmail && <button className="cs-btn-ghost inline-flex items-center gap-1.5" type="button" onClick={() => { setEmailTarget(row); setEmailNote(""); }}><Mail size={14} /> Email</button>}{row.balance > 0 ? <button className="cs-btn-ghost" type="button" onClick={() => { setPaymentTarget(row); paymentForm.reset({ amount: row.balance, method: "manual", reference: "", note: "" }); }}>Record payment</button> : <span className="text-muted">Paid</span>}</div>,
+                  cell: (row) => <div className="grid w-full gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">{canSendEmail && <button className="cs-btn-ghost inline-flex w-full items-center justify-start gap-1.5 sm:w-auto" type="button" onClick={() => { setEmailTarget(row); setEmailNote(""); }}><Mail size={14} /> Email</button>}{row.balance > 0 ? <button className="cs-btn-ghost w-full sm:w-auto" type="button" onClick={() => { setPaymentTarget(row); paymentForm.reset({ amount: row.balance, method: "manual", reference: "", note: "" }); }}>Record payment</button> : <span className="text-muted">Paid</span>}</div>,
                 },
               ]}
             />

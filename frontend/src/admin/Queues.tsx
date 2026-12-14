@@ -132,6 +132,13 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
             <DataTable
               rows={data}
               rowKey={(row) => row.id}
+              mobileTitleKey="title"
+              mobileTitle={(row) => (
+                <div className="min-w-0">
+                  <p className="break-words font-semibold text-ink">{row.title}</p>
+                  <p className="mt-1 text-xs font-normal text-muted">{row.client || "Client"}</p>
+                </div>
+              )}
               columns={[
                 { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
                 { key: "title", header: "Title", cell: (row) => <><span className="font-semibold">{row.title}</span><br /><span className="text-xs text-muted">{row.client || "Client"}</span></> },
@@ -142,7 +149,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
                   key: "actions",
                   header: "Actions",
                   cell: (row) => (
-                    <div className="grid min-w-52 gap-2">
+                    <div className="grid w-full min-w-0 gap-2 sm:min-w-52">
                       <select
                         className="cs-input"
                         aria-label={`Status for ${row.public_id}`}
@@ -171,7 +178,7 @@ export function QueuePage({ serviceType, title }: { serviceType: string; title: 
                           ))}
                         </select>
                       )}
-                      <button className="cs-btn-ghost justify-start" type="button" onClick={() => setNoteTarget(row.id)}>Add internal note</button>
+                      <button className="cs-btn-ghost w-full justify-start" type="button" onClick={() => setNoteTarget(row.id)}>Add internal note</button>
                     </div>
                   ),
                 },

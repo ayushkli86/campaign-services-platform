@@ -48,6 +48,8 @@ export default function AdminDeliverables() {
               <DataTable
                 rows={visible}
                 rowKey={(row) => row.id}
+                mobileTitleKey="name"
+                mobileTitle={(row) => <div className="min-w-0"><p className="break-words font-semibold text-ink">{row.original_name}</p><p className="mt-1 text-xs font-normal text-muted">{label(row.kind)} · v{row.version}</p></div>}
                 columns={[
                   { key: "preview", header: "Preview", cell: (row) => <AttachmentPreview attachment={row} /> },
                   { key: "name", header: "File", cell: (row) => <span className="font-medium">{row.original_name}</span> },
@@ -57,12 +59,12 @@ export default function AdminDeliverables() {
                   { key: "size", header: "Size", cell: (row) => bytes(row.size) },
                   { key: "date", header: "Uploaded", cell: (row) => dateText(row.created_at) },
                   { key: "status", header: "Status", cell: (row) => <StatusBadge value={row.is_final ? "approved" : "draft"} /> },
-                  { key: "download", header: "Download", cell: (row) => <button className="cs-btn-ghost" type="button" onClick={() => download.mutate(row.id)}>Open</button> },
+                  { key: "download", header: "Download", cell: (row) => <button className="cs-btn-ghost w-full sm:w-auto" type="button" onClick={() => download.mutate(row.id)}>Open</button> },
                   {
                     key: "approve",
                     header: "Action",
                     cell: (row) => canManage && row.kind === "deliverable" && !row.is_final ? (
-                      <button className="cs-btn-ghost" type="button" onClick={() => setApproveTarget(row)}>Approve</button>
+                      <button className="cs-btn-ghost w-full sm:w-auto" type="button" onClick={() => setApproveTarget(row)}>Approve</button>
                     ) : "—",
                   },
                 ]}

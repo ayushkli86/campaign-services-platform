@@ -108,7 +108,7 @@ export default function ClientDashboard() {
       <QueryPanel query={projects}>
         {(data) => (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               <StatCard label="Total requests" value={data.length} hint="All time" />
               <StatCard
                 label="In progress"
@@ -133,7 +133,7 @@ export default function ClientDashboard() {
 
             <ProjectStatusOverview projects={data} />
 
-            <div className="mt-7 grid gap-6 lg:grid-cols-[1.5fr_0.9fr]">
+            <div className="mt-5 grid gap-4 sm:mt-7 sm:gap-6 lg:grid-cols-[1.5fr_0.9fr]">
               <SectionCard
                 title="Recent requests"
                 description="Your latest service requests"

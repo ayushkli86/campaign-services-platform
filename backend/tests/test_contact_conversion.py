@@ -47,6 +47,19 @@ def test_enquiry_can_be_converted_into_client_and_is_audited(client):
         assert any(row["action"] == "contact_converted" for row in audit.json())
 
 
+def test_contact_inbox_matches_multiple_existing_accounts_case_insensitively(client):
+    token = admin_token(client)
+    _, client_email, _ = make_user("client")
+    first_id = submit_enquiry(client, client_email.upper())
+    second_id = submit_enquiry(client, "unmatched-prospect@example.com")
+
+    response = client.get("/api/v1/admin/contact-messages", headers=auth(token))
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[first_id]["matched_client"]["role"] == "client"
+    assert rows[second_id]["matched_client"] is None
+
+
 def test_existing_client_with_same_email_must_be_attached_not_duplicated(client):
     token = admin_token(client)
     _, client_email, client_password = make_user("client")

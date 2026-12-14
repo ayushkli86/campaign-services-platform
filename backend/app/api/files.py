@@ -85,8 +85,13 @@ def _attachment_path(attachment: Attachment) -> Path:
     return resolved
 
 
-async def _prepare(upload: UploadFile) -> tuple[str, Path, int]:
-    """Validate and stream an upload to private disk without buffering it all in RAM."""
+def _prepare(upload: UploadFile) -> tuple[str, Path, int]:
+    """Validate and stream an upload to private disk without buffering it all in RAM.
+
+    This helper is called only by synchronous FastAPI upload handlers, so file
+    reads, directory operations and writes run in Starlette's worker pool and
+    cannot stall the ASGI event loop.
+    """
     try:
         safe_name = validate_filename(upload.filename)
     except ValueError as exc:
@@ -98,7 +103,7 @@ async def _prepare(upload: UploadFile) -> tuple[str, Path, int]:
     size = 0
     try:
         with os.fdopen(fd, "wb") as destination:
-            while chunk := await upload.read(1024 * 1024):
+            while chunk := upload.file.read(1024 * 1024):
                 size += len(chunk)
                 if size > settings.max_upload_bytes:
                     raise HTTPException(413, f"{safe_name}: File exceeds the configured size limit")
@@ -130,8 +135,8 @@ def _store(db, safe_name: str, temporary_path: Path, size: int,
     return a
 
 
-async def _save(db, upload: UploadFile, request_id: int, user: User, kind: str):
-    safe_name, temporary_path, size = await _prepare(upload)
+def _save(db, upload: UploadFile, request_id: int, user: User, kind: str):
+    safe_name, temporary_path, size = _prepare(upload)
     try:
         return _store(db, safe_name, temporary_path, size, request_id, user, kind)
     except Exception:
@@ -154,12 +159,12 @@ def _rollback_upload(db: Session, attachment: Attachment) -> None:
 
 
 @router.post("/client/files", status_code=201)
-async def client_upload(request_id: int, upload: UploadFile = File(...),
+def client_upload(request_id: int, upload: UploadFile = File(...),
                         db: Session = Depends(get_db), user: User = Depends(current_user)):
     req = _client_request(db, request_id, user.id)
     if canonical_status(req.status) in TERMINAL_STAGES:
         raise HTTPException(409, "A request in a final stage cannot receive new source files")
-    a = await _save(db, upload, req.id, user, "source")
+    a = _save(db, upload, req.id, user, "source")
     try:
         publish(db, req, "file.ready", user, audiences=("admin",),
                 extra={"filename": a.original_name, "file_kind": "source"})
@@ -173,13 +178,13 @@ async def client_upload(request_id: int, upload: UploadFile = File(...),
 
 
 @router.post("/admin/files", status_code=201)
-async def staff_upload(request_id: int, kind: str = Query(pattern="^(draft|deliverable)$"),
+def staff_upload(request_id: int, kind: str = Query(pattern="^(draft|deliverable)$"),
                        upload: UploadFile = File(...), db: Session = Depends(get_db),
                        user: User = Depends(require_roles(*MANAGE))):
     req = _staff_request(db, request_id, user)
     if canonical_status(req.status) in TERMINAL_STAGES:
         raise HTTPException(409, "A request in a final stage cannot receive new files")
-    a = await _save(db, upload, req.id, user, kind)
+    a = _save(db, upload, req.id, user, kind)
     try:
         # Drafts and unapproved deliverables are invisible to the client, so
         # announcing the upload on the client channel points at a file it

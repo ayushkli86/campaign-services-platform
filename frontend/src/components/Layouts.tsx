@@ -11,6 +11,7 @@ import {
   Menu,
   Paperclip,
   Phone,
+  Search,
   X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
@@ -88,7 +89,7 @@ export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const isAuthPage = ["/login", "/register", "/reset-password", "/verify-email"].includes(location.pathname);
+  const isAuthPage = ["/login", "/signup", "/register", "/reset-password", "/verify-email"].includes(location.pathname);
   const { user } = useAuth();
   const reduceMotion = useReducedMotion();
   const publicMenuRef = useRef<HTMLElement>(null);
@@ -158,7 +159,7 @@ export function PublicLayout() {
             ) : (
               <>
                 <RippleButton onClick={() => navigate("/login")}>Sign in</RippleButton>
-                <SlideArrowButton text="Get started" className="min-h-11" onClick={() => navigate("/register")} />
+                <SlideArrowButton text="Get started" className="min-h-11" onClick={() => navigate("/signup")} />
               </>
             )}
           </div>
@@ -195,7 +196,7 @@ export function PublicLayout() {
               ) : (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <RippleButton className="min-h-12" onClick={() => { setOpen(false); navigate("/login"); }}>Sign in</RippleButton>
-                  <SlideArrowButton text="Get started" className="min-h-12 w-full justify-center" onClick={() => { setOpen(false); navigate("/register"); }} />
+                  <SlideArrowButton text="Get started" className="min-h-12 w-full justify-center" onClick={() => { setOpen(false); navigate("/signup"); }} />
                 </div>
               )}
               <div className="mt-3 flex justify-end"><LanguageSwitcher /></div>
@@ -427,6 +428,7 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   // Workspace pages are not public, so the tab title is set from the nav here
   // instead of usePageMeta (no canonical/OG tags on authenticated pages).
   useEffect(() => {
@@ -479,7 +481,7 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
       if (mobileDrawerTriggerRef.current?.getClientRects().length) mobileDrawerTriggerRef.current.focus();
     };
   }, [open]);
-  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => { setOpen(false); setMobileSearchOpen(false); }, [location.pathname]);
   const visible = nav.filter((item) => !item.roles || (user && item.roles.includes(user.role)));
   // Admin links are declared against /admin. When the panel is entered through
   // the obscured URL, rewrite them so navigation stays under that base.
@@ -534,9 +536,16 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="border-b border-white/10 px-5 py-6">
-        <Brand inverse />
-        <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-200/65">{title}</p>
+      <div className="border-b border-white/10 px-4 py-4 sm:px-5 sm:py-6" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0"><Brand inverse />
+            <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-200/65">{title}</p>
+          </div>
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close navigation" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-emerald-50/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:hidden">
+            <X size={21} />
+          </button>
+        </div>
+        <div className="mt-3 lg:hidden"><LanguageSwitcher compact /></div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label={`${title} navigation`}>
         {navGroups.map((section, index) => (
@@ -553,7 +562,7 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
                   to={hrefFor(to)}
                   onClick={() => setOpen(false)}
                   className={({ isActive }) =>
-                    `group relative isolate flex min-h-10 items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
+                  `group relative isolate flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all duration-150 ${
                       isActive
                         ? "bg-emerald-500/15 text-white shadow-[inset_2px_0_0_#55c99a]"
                         : "text-emerald-50/70 hover:bg-white/[0.07] hover:text-white"
@@ -573,7 +582,7 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
           </div>
         ))}
       </nav>
-      <div className="border-t border-white/10 p-4">
+      <div className="border-t border-white/10 p-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
         <div className="mb-3 flex items-center gap-3 px-2 text-xs text-slate-300">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-sm font-bold text-emerald-100">{user.name.slice(0, 1).toUpperCase()}</span>
           <span className="min-w-0"><p className="truncate font-semibold text-white">{user.name}</p>
@@ -602,7 +611,7 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
           <motion.aside
             ref={mobileDrawerRef}
             id="workspace-mobile-navigation"
-            className="h-full w-[min(18rem,calc(100vw-2rem))] bg-[#123c35] shadow-2xl"
+            className="h-[100dvh] w-[min(20rem,calc(100vw-2.5rem))] bg-[#123c35] shadow-2xl"
             aria-label={`${title} mobile navigation`}
             initial={reduceMotion ? false : { x: -24 }}
             animate={{ x: 0 }}
@@ -616,7 +625,8 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
       )}
       </AnimatePresence>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line/80 bg-white/90 px-3 backdrop-blur-xl sm:gap-3 sm:px-7">
+        <header className="sticky top-0 z-30 border-b border-line/80 bg-white/95 backdrop-blur-xl">
+          <div className="flex h-14 items-center justify-between gap-2 px-2.5 sm:h-16 sm:gap-3 sm:px-7">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -625,14 +635,17 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
               aria-expanded={open}
               aria-controls="workspace-mobile-navigation"
               onClick={() => setOpen(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink transition hover:bg-brand-50 lg:hidden"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink transition hover:bg-brand-50 lg:hidden"
             >
               <animatedIcons.menu size={22} isAnimated={!reduceMotion} />
             </button>
-            <span className="truncate text-sm font-semibold">{title}</span>
+            <span className="truncate text-[13px] font-bold sm:text-sm">{title}</span>
           </div>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:gap-4">
-            <div className="w-[136px] shrink-0 sm:min-w-0 sm:flex-1 sm:max-w-[280px]">
+            <button type="button" aria-label="Search workspace" aria-expanded={mobileSearchOpen} aria-controls="workspace-mobile-search" onClick={() => setMobileSearchOpen((value) => !value)} className="flex h-11 w-11 items-center justify-center rounded-xl text-muted hover:bg-brand-50 hover:text-brand-700 sm:hidden">
+              {mobileSearchOpen ? <X size={19} /> : <Search size={19} />}
+            </button>
+            <div className="hidden w-[min(30vw,280px)] shrink sm:block">
               <ActionSearchBar
                 items={commandItems}
                 defaultRecent={[]}
@@ -644,12 +657,16 @@ function WorkspaceShell({ nav, title, base }: { nav: NavItem[]; title: string; b
                 }}
               />
             </div>
-            <LanguageSwitcher compact />
+            <div className="hidden sm:block"><LanguageSwitcher compact /></div>
             <NotificationBell hrefFor={hrefFor} />
             <Link to="/" className="hidden whitespace-nowrap text-[11px] text-brand-600 sm:inline sm:text-xs">Website</Link>
           </div>
+          </div>
+          {mobileSearchOpen && <div id="workspace-mobile-search" className="border-t border-line/70 px-3 py-3 sm:hidden" role="search">
+            <ActionSearchBar items={commandItems} defaultRecent={[]} shortcut label="Search workspace pages" placeholder="Search pages…" onSelect={(item) => { if (item.href) { navigate(item.href); setMobileSearchOpen(false); } }} />
+          </div>}
         </header>
-        <main className="mx-auto w-full max-w-[1320px] min-w-0 px-4 py-6 sm:px-8 sm:py-9">
+        <main className="mx-auto w-full max-w-[1320px] min-w-0 px-3.5 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-9">
           <Outlet />
         </main>
       </div>

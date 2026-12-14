@@ -49,7 +49,7 @@ async function signIn(page: Page, role: Role) {
   await page.goto("/login");
   await page.getByLabel("Email address").fill(`${role}@example.test`);
   await page.locator('input[name="password"]').fill("A-Strong-E2E-Password-123!");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /sign in/i }).click();
 }
 
 test("client can sign in, reach the client dashboard, and use its primary actions", async ({ page }) => {
@@ -61,6 +61,24 @@ test("client can sign in, reach the client dashboard, and use its primary action
   await expect(page.getByRole("link", { name: "New request" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Messages" }).first()).toBeVisible();
   await expect(page.getByText(/test service unavailable/i)).toHaveCount(0);
+});
+
+test("mobile workspace header keeps navigation and page search easy to reach", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockAuthentication(page, "client");
+  await signIn(page, "client");
+
+  const openNavigation = page.getByRole("button", { name: "Open navigation" });
+  await expect(openNavigation).toBeVisible();
+  await openNavigation.click();
+  await expect(page.getByRole("navigation", { name: "Client portal navigation" })).toBeVisible();
+  await page.getByRole("button", { name: "Close navigation" }).click();
+  await expect(page.getByRole("navigation", { name: "Client portal navigation" })).toBeHidden();
+
+  await page.getByRole("button", { name: "Search workspace" }).click();
+  await expect(page.getByRole("combobox", { name: "Search workspace pages" })).toBeVisible();
+  const widths = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: window.innerWidth }));
+  expect(widths.document).toBeLessThanOrEqual(widths.viewport);
 });
 
 test("client role cannot enter the admin workspace", async ({ page }) => {
@@ -86,7 +104,8 @@ test("workspace command palette searches and opens an allowed admin page", async
   await mockAuthentication(page, "admin");
   await signIn(page, "admin");
 
-  await page.keyboard.press("Control+k");
+  if ((page.viewportSize()?.width ?? 1280) < 640) await page.getByRole("button", { name: "Search workspace" }).click();
+  else await page.keyboard.press("Control+k");
   const search = page.getByRole("combobox", { name: "Search workspace pages" });
   await expect(search).toBeVisible();
   await search.fill("invoices");
@@ -99,7 +118,8 @@ test("client command palette does not expose admin-only pages", async ({ page })
   await mockAuthentication(page, "client");
   await signIn(page, "client");
 
-  await page.keyboard.press("Control+k");
+  if ((page.viewportSize()?.width ?? 1280) < 640) await page.getByRole("button", { name: "Search workspace" }).click();
+  else await page.keyboard.press("Control+k");
   const search = page.getByRole("combobox", { name: "Search workspace pages" });
   await expect(search).toBeVisible();
   await search.fill("audit logs");

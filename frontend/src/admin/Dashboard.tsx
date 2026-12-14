@@ -128,14 +128,14 @@ export default function AdminDashboard() {
                 </label>
               </FilterBar>
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <StatCard label="Clients" value={data.clients_total} hint={`${data.clients_active} active`} />
                 <StatCard label="New requests" value={data.new_requests_in_period} hint={`${label(data.period)} window`} />
                 {canSeeFinance && <StatCard label="Payments received" value={money(data.payments_received_in_period)} hint="In selected period" />}
                 {canSeeFinance && <StatCard label="Outstanding invoices" value={money(data.outstanding_invoices)} hint="Unpaid balance, all time" />}
               </div>
 
-              <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_0.9fr]">
+              <div className="mt-5 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-[1.4fr_0.9fr]">
                 <SectionCard
                   title={
                     <span className="inline-flex items-center gap-2">
@@ -224,7 +224,7 @@ export default function AdminDashboard() {
                 </SectionCard>
               </div>
 
-              <div className="mt-6 grid gap-6 lg:grid-cols-3">
+              <div className="mt-5 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-3">
                 <SectionCard title="Requests by status" description="Live pipeline">
                   {statusRows.length === 0 ? (
                     <EmptyState title="No requests yet" description="New client requests will appear here." />

@@ -14,13 +14,44 @@ Two independent concerns live here:
 from __future__ import annotations
 
 import re
+import logging
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+
+logger = logging.getLogger("app.request_timing")
+
+
+class RequestTimingMiddleware(BaseHTTPMiddleware):
+    """Expose request latency and correlate server-side failures safely."""
+
+    async def dispatch(self, request: Request, call_next):  # type: ignore[no-untyped-def]
+        started = time.perf_counter()
+        request_id = uuid.uuid4().hex
+        request.state.request_id = request_id
+        try:
+            response: Response = await call_next(request)
+        except Exception as exc:
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            logger.error(
+                "request_exception id=%s method=%s path=%s duration_ms=%.1f error_type=%s",
+                request_id, request.method, request.url.path, elapsed_ms, type(exc).__name__,
+            )
+            raise
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        response.headers.setdefault("X-Request-ID", request_id)
+        response.headers.setdefault("Server-Timing", f"app;dur={elapsed_ms:.1f}")
+        if response.status_code >= 500 or elapsed_ms >= 2000:
+            logger.warning(
+                "request_slow_or_failed id=%s method=%s path=%s status=%s duration_ms=%.1f",
+                request_id, request.method, request.url.path, response.status_code, elapsed_ms,
+            )
+        return response
 
 # (path regex, method set, max requests, window seconds)
 _RULES: list[tuple[re.Pattern[str], set[str], int, int]] = [
@@ -41,8 +72,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
+        # Microphone allowed same-origin (voice input / browser speech APIs).
+        # Camera and geolocation remain denied; no feature uses them.
         response.headers.setdefault(
-            "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+            "Permissions-Policy", "geolocation=(), microphone=(self), camera=()"
         )
         # The SPA calls a same-origin API under /api; a strict policy is safe.
         response.headers.setdefault(

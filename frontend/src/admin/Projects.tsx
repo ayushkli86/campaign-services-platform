@@ -26,16 +26,16 @@ export default function AdminProjects() {
   return (
     <>
       <PageHeader eyebrow="Operations center" title="Projects" description="All service requests visible to your role." />
-      <div className="mb-4 flex flex-wrap gap-3">
-        <input className="cs-input max-w-64" aria-label="Search projects" placeholder="Reference, title or client"
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap">
+        <input className="cs-input w-full sm:max-w-64" aria-label="Search projects" placeholder="Reference, title or client"
                value={search} onChange={(event) => setSearch(event.target.value)} />
-        <select className="cs-input max-w-52" aria-label="Filter by service" value={serviceType} onChange={(event) => setServiceType(event.target.value)}>
+        <select className="cs-input w-full sm:max-w-52" aria-label="Filter by service" value={serviceType} onChange={(event) => setServiceType(event.target.value)}>
           <option value="">All services</option>
           {["bulk_sms", "video_editing", "social_media", "advertising", "photo_editing", "graphic_design", "custom"].map((type) => (
             <option key={type} value={type}>{label(type)}</option>
           ))}
         </select>
-        <select className="cs-input max-w-52" aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)}>
+        <select className="cs-input w-full sm:max-w-52" aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">All statuses</option>
           {REQUEST_STATUSES.map((value) => <option key={value} value={value}>{label(value)}</option>)}
         </select>
@@ -47,6 +47,23 @@ export default function AdminProjects() {
             <DataTable
               rows={rows}
               rowKey={(row) => row.id}
+              mobileTitleKey="title"
+              mobileTitle={(row) => {
+                const ServiceIcon = row.service_type === "video_editing" ? animatedIcons.workflow
+                  : row.service_type === "social_media" ? animatedIcons.messages
+                  : row.service_type === "advertising" || row.service_type === "bulk_sms" ? animatedIcons.megaphone
+                  : row.service_type === "photo_editing" ? animatedIcons.image
+                  : row.service_type === "graphic_design" ? animatedIcons.briefcase
+                  : animatedIcons.folder;
+                return (
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                      <ServiceIcon size={17} isAnimated={!reduceMotion} />
+                    </span>
+                    <span className="min-w-0 break-words font-semibold text-ink">{row.title}</span>
+                  </div>
+                );
+              }}
               columns={[
                 { key: "id", header: "Reference", cell: (row) => <Link className="font-semibold text-brand-600" to={`/admin/projects/${row.id}`}>{row.public_id}</Link> },
                 {
@@ -60,7 +77,7 @@ export default function AdminProjects() {
                       : row.service_type === "graphic_design" ? animatedIcons.briefcase
                       : animatedIcons.folder;
                     return (
-                      <span className="flex min-w-36 items-center gap-2.5">
+                      <span className="flex min-w-0 items-center gap-2.5">
                         <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
                           <ServiceIcon size={17} isAnimated={!reduceMotion} />
                         </span>

@@ -5,7 +5,7 @@ from html import escape
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit import record
@@ -198,9 +198,16 @@ def contact_messages(db: Session = Depends(get_db), user: User = Depends(current
     if user.role not in {"admin", "super_admin", "manager"}:
         raise HTTPException(403, "Insufficient permissions")
     rows = db.scalars(select(ContactMessage).order_by(ContactMessage.created_at.desc()).limit(500)).all()
+    # Resolve all matching accounts in one query instead of issuing one query
+    # per enquiry (the previous implementation could make 501 queries).
+    emails = {message.email.strip().lower() for message in rows if message.email}
+    matches = {}
+    if emails:
+        users = db.scalars(select(User).where(func.lower(User.email).in_(emails))).all()
+        matches = {account.email.lower(): account for account in users}
     output = []
     for message in rows:
-        match = db.scalar(select(User).where(User.email == message.email.lower()))
+        match = matches.get(message.email.strip().lower()) if message.email else None
         output.append({
             "id": message.id,
             "name": message.name,

@@ -91,6 +91,8 @@ export default function ClientInvoices() {
                 <DataTable
                 rows={rows}
                 rowKey={(row) => row.id}
+                mobileTitleKey="id"
+                mobileTitle={(row) => <div className="min-w-0"><p className="font-semibold text-ink">{row.public_id}</p><p className="mt-1 text-xs font-normal text-muted">{money(row.total, row.currency)} · {row.status}</p></div>}
                 columns={[
                   {
                     key: "id",

@@ -2,6 +2,7 @@ import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, func, or_, update, text
 from app.db import Base, engine, get_db, SessionLocal
@@ -20,7 +21,7 @@ from app.api import admin, auth_ext, content, finance, files, imports, messaging
 from app.push import router as push_router
 from app.events import event_type_for_status, publish
 from app.events import router as events_router
-from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
+from app.middleware import RateLimitMiddleware, RequestTimingMiddleware, SecurityHeadersMiddleware
 from app.workflow import route_request
 
 
@@ -39,6 +40,7 @@ app.state.trust_proxy_headers = settings.trust_proxy_headers
 # the limiter so 429s are readable by the browser, and the security headers
 # must wrap it too so rejected responses still carry them.
 app.add_middleware(RateLimitMiddleware, enabled=settings.rate_limit_enabled)
+app.add_middleware(RequestTimingMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -51,6 +53,108 @@ app.add_middleware(
 def audit(db, actor, action, entity_type, entity_id, old="", new="", result="success"):
     db.add(AuditLog(actor_id=actor.id, action=action, entity_type=entity_type,
                     entity_id=entity_id, previous_value=str(old), new_value=str(new), result=result))
+
+
+def _start_sms_submission(campaign_id: int, actor_id: int):
+    """Run the locking and initial state transition outside the event loop."""
+    with SessionLocal() as db:
+        campaign = db.scalar(
+            select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update()
+        )
+        if not campaign:
+            raise HTTPException(404, "Campaign not found")
+        if campaign.status != "approved":
+            raise HTTPException(409, "Campaign must be approved before execution")
+        recipients = list(campaign.recipients or [])
+        if not recipients:
+            raise HTTPException(400, "No recipients")
+        campaign.status = "submitting"
+        from datetime import datetime, timezone
+        campaign.execution_started_at = datetime.now(timezone.utc)
+        actor = db.get(User, actor_id)
+        request = db.get(ServiceRequest, campaign.request_id)
+        if request:
+            publish(db, request, "campaign.status_updated", actor,
+                    audiences=("client", "admin"), status=campaign.status, raw_status=True)
+        db.commit()
+        return recipients, campaign.message_text
+
+
+def _sms_credits_provider():
+    """Load provider configuration with a short-lived session in a worker."""
+    with SessionLocal() as db:
+        try:
+            return AakashSMS.from_db(db)
+        except AttributeError:
+            return AakashSMS()
+
+
+def _sms_provider():
+    with SessionLocal() as db:
+        try:
+            return AakashSMS.from_db(db)
+        except AttributeError:
+            return AakashSMS()
+
+
+def _persist_sms_submission(campaign_id: int, actor_id: int, result: dict) -> None:
+    """Persist provider acceptance and its audit/event rows off the event loop."""
+    with SessionLocal() as db:
+        campaign = db.scalar(
+            select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update()
+        )
+        if not campaign:
+            raise RuntimeError("Campaign disappeared after provider submission")
+        actor = db.get(User, actor_id)
+        campaign.provider_response = result
+        campaign.status = "submitted"
+        db.execute(update(Message).where(
+            Message.campaign_id == campaign.id, Message.status == "queued"
+        ).values(status="submitted"))
+        audit(db, actor, "sms_submitted", "sms_campaign", campaign.id, "approved", "submitted")
+        request = db.get(ServiceRequest, campaign.request_id)
+        if request:
+            notify(db, request.client_id, "Campaign submitted",
+                   f"Campaign for {request.public_id} was sent to the provider. Delivery is not yet confirmed.",
+                   kind="sms", request_id=request.id)
+            publish(db, request, "campaign.status_updated", actor,
+                    audiences=("client", "admin"), status=campaign.status, raw_status=True)
+        db.commit()
+
+
+def _persist_sms_unknown(campaign_id: int, actor_id: int, error: Exception) -> None:
+    """Persist an ambiguous provider outcome without ever making it retryable."""
+    with SessionLocal() as db:
+        campaign = db.scalar(
+            select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update()
+        )
+        if not campaign:
+            return
+        campaign.status = "unknown"
+        db.execute(update(Message).where(
+            Message.campaign_id == campaign.id,
+            Message.status.in_(["queued", "submitting", "submitted"]),
+        ).values(status="unknown"))
+        campaign.provider_response = {
+            "error_type": type(error).__name__,
+            "message": "Submission outcome may be unknown; manual provider reconciliation required.",
+        }
+        actor = db.get(User, actor_id)
+        audit(db, actor, "sms_submission_unknown", "sms_campaign", campaign.id,
+              "submitting", "unknown", "unknown")
+        request = db.get(ServiceRequest, campaign.request_id)
+        if request:
+            try:
+                with db.begin_nested():
+                    notify(db, request.client_id, "Campaign status uncertain",
+                           f"Campaign for {request.public_id} needs provider reconciliation before delivery is known.",
+                           kind="sms", request_id=request.id)
+                    publish(db, request, "campaign.status_updated", actor,
+                            audiences=("client", "admin"), status=campaign.status, raw_status=True)
+            except Exception:
+                # State and audit record take priority over optional alerts.
+                pass
+        db.commit()
 
 @app.get("/health")
 @app.get("/api/health")
@@ -318,75 +422,21 @@ def approve_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(r
     return {"status":"approved","message":"Approved only. Sending has not started."}
 
 @app.post("/api/v1/admin/sms-campaigns/{campaign_id}/execute")
-async def execute_sms(campaign_id:int, db:Session=Depends(get_db), user:User=Depends(require_roles("admin"))):
-    # Serialize execution with approve/pause/cancel/import operations before
-    # changing state or starting provider I/O.
-    c = db.scalar(select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update())
-    if not c: raise HTTPException(404,"Campaign not found")
-    if c.status != "approved": raise HTTPException(409,"Campaign must be approved before execution")
-    if not c.recipients: raise HTTPException(400,"No recipients")
-    # Mark uncertain before network I/O; never blindly retry an ambiguous outcome.
-    c.status="submitting"
-    from datetime import datetime, timezone
-    c.execution_started_at=datetime.now(timezone.utc)
-    req = db.get(ServiceRequest, c.request_id)
-    if req:
-        publish(db, req, "campaign.status_updated", user,
-                audiences=("client", "admin"), status=c.status, raw_status=True)
-    db.commit()
+async def execute_sms(campaign_id:int, user:User=Depends(require_roles("admin"))):
+    # Keep SQLAlchemy transactions and notification fan-out off the ASGI event
+    # loop; only the provider's asynchronous network request remains here.
+    recipients, message_text = await run_in_threadpool(
+        _start_sms_submission, campaign_id, user.id
+    )
     try:
-        try:
-            provider = AakashSMS.from_db(db)
-        except AttributeError:
-            provider = AakashSMS()
-        result = await provider.send(c.recipients, c.message_text)
-        c.provider_response=result
-        c.status="submitted"  # Provider acceptance is not delivery confirmation.
-        db.execute(update(Message).where(
-            Message.campaign_id == c.id, Message.status == "queued"
-        ).values(status="submitted"))
-        audit(db,user,"sms_submitted","sms_campaign",c.id,"approved","submitted")
-        if req:
-            notify(db, req.client_id, "Campaign submitted",
-                   f"Campaign for {req.public_id} was sent to the provider. Delivery is not yet confirmed.",
-                   kind="sms", request_id=req.id)
-            publish(db, req, "campaign.status_updated", user,
-                    audiences=("client", "admin"), status=c.status, raw_status=True)
-        db.commit()
+        provider = await run_in_threadpool(_sms_provider)
+        result = await provider.send(recipients, message_text)
+        await run_in_threadpool(_persist_sms_submission, campaign_id, user.id, result)
         return {"status":"submitted","provider_response":result,"note":"Submission accepted/returned by provider; delivery is not confirmed."}
     except Exception as exc:
-        # The provider may already have accepted the request. Start a fresh
-        # transaction after any failed notification/commit and persist an
-        # explicit unknown state so this campaign can never be blindly retried.
-        db.rollback()
-        c = db.scalar(
-            select(SMSCampaign).where(SMSCampaign.id == campaign_id).with_for_update()
-        )
-        if c:
-            c.status = "unknown"
-            db.execute(update(Message).where(
-                Message.campaign_id == c.id,
-                Message.status.in_(["queued", "submitting", "submitted"]),
-            ).values(status="unknown"))
-            c.provider_response = {
-                "error_type": type(exc).__name__,
-                "message": "Submission outcome may be unknown; manual provider reconciliation required.",
-            }
-            audit(db, user, "sms_submission_unknown", "sms_campaign", c.id,
-                  "submitting", "unknown", "unknown")
-            req = db.get(ServiceRequest, c.request_id)
-            if req:
-                try:
-                    with db.begin_nested():
-                        notify(db, req.client_id, "Campaign status uncertain",
-                               f"Campaign for {req.public_id} needs provider reconciliation before delivery is known.",
-                               kind="sms", request_id=req.id)
-                        publish(db, req, "campaign.status_updated", user,
-                                audiences=("client", "admin"), status=c.status, raw_status=True)
-                except Exception:
-                    # State and audit record take priority over optional alerts.
-                    pass
-            db.commit()
+        # Provider acceptance or a later DB commit may have succeeded. Mark
+        # the campaign unknown in a fresh session; never blindly retry it.
+        await run_in_threadpool(_persist_sms_unknown, campaign_id, user.id, exc)
         raise HTTPException(502,"SMS submission outcome is unknown. Do not retry until reconciled with provider.")
 
 @app.get("/api/v1/admin/audit-logs")
@@ -397,11 +447,11 @@ def audit_logs(db:Session=Depends(get_db), user:User=Depends(require_roles("admi
              "result":x.result,"created_at":x.created_at} for x in rows]
 
 @app.get("/api/v1/admin/aakashsms/credits")
-async def credits(db: Session = Depends(get_db), user:User=Depends(require_roles("admin", "super_admin"))):
+async def credits(user:User=Depends(require_roles("admin", "super_admin"))):
     try:
-        provider = AakashSMS.from_db(db)
-    except AttributeError:
-        provider = AakashSMS()
+        provider = await run_in_threadpool(_sms_credits_provider)
+    except Exception:
+        raise HTTPException(503,"Could not load SMS provider configuration")
     if not provider.token:
         return {"enabled": False, "status": "disabled",
                 "message": "AakashSMS token is not configured; live sending and credit checks are disabled"}

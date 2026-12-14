@@ -81,6 +81,35 @@ test("login form controls have accessible names and keyboard focus", async ({ pa
   await expect(password).toBeFocused();
 });
 
+test("login presents one sign-in action and one signup route", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: /sign in/i })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Sign up", exact: true })).toHaveAttribute("href", "/signup");
+  await expect(page.getByRole("link", { name: /^login$/i })).toHaveCount(0);
+});
+
+test("signup route provides a single return-to-login link", async ({ page }) => {
+  await page.goto("/signup");
+  await expect(page.getByRole("heading", { name: /create your account/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /create account/i })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login");
+});
+
+test("signup validation blocks invalid credentials without sending a registration request", async ({ page }) => {
+  let registrationRequested = false;
+  await page.route("**/auth/register", async (route) => {
+    registrationRequested = true;
+    await route.abort();
+  });
+  await page.goto("/signup");
+  await page.getByLabel("Full name").fill("Test User");
+  await page.getByLabel("Email address").fill("test@example.com");
+  await page.locator('input[name="password"]').fill("short7");
+  await page.getByRole("button", { name: /create account/i }).click();
+  await expect(page.getByText("Use at least 8 characters")).toBeVisible();
+  expect(registrationRequested).toBe(false);
+});
+
 test("contact form announces validation errors before submission", async ({ page }) => {
   await page.goto("/contact");
   await page.getByRole("button", { name: /send message/i }).click();
@@ -104,9 +133,9 @@ test("unknown client workspace route redirects unauthenticated visitors before r
   await expect(page.getByRole("heading", { name: /sign in/i })).toBeVisible();
 });
 
-test("login and registration layouts fit a narrow mobile viewport", async ({ page, isMobile }) => {
+test("login and signup layouts fit a narrow mobile viewport", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Narrow viewport check runs in the mobile project.");
-  for (const route of ["/login", "/register"]) {
+  for (const route of ["/login", "/signup"]) {
     await page.goto(route);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.getByRole("main")).toBeVisible();

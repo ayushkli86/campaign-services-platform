@@ -232,7 +232,7 @@ export default function Home() {
             <h2 className="mt-3 font-display text-4xl font-extrabold leading-[1.05] tracking-[-.06em] text-[#123c35] sm:text-5xl">Less chasing. More progress.</h2>
             <p className="mt-5 text-sm leading-7 text-[#5b7065]">No scattered conversations or mystery handoffs. Your project follows a simple, visible process from the first request to the final files.</p>
             <ShiningButton to="/login" text="Access your client portal" className="mt-8 h-12 px-5 text-sm" />
-            <p className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#687d72]"><animatedIcons.permissions size={14} isAnimated={!reduceMotion} className="text-emerald-700" /> Your brief and approvals stay in one place.</p>
+            <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#687d72]"><animatedIcons.permissions size={14} isAnimated={!reduceMotion} className="text-emerald-700" /> Your brief and approvals stay in one place.</div>
           </div>
           <div className="relative grid gap-3 sm:grid-cols-2">
             <div aria-hidden className="absolute bottom-10 left-8 top-10 hidden w-px bg-gradient-to-b from-emerald-200 via-emerald-300 to-transparent sm:block" />
@@ -352,7 +352,7 @@ export default function Home() {
         <div aria-hidden className="pointer-events-none absolute -right-24 -top-36 h-[440px] w-[440px] rounded-full border border-emerald-200/10" />
         <div className="cs-container relative flex flex-col items-start justify-between gap-9 py-20 sm:py-24 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <p className="inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.22em] text-emerald-300"><animatedIcons.workflow size={13} isAnimated={!reduceMotion} /> Your next step</p>
+            <div className="inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.22em] text-emerald-300"><animatedIcons.workflow size={13} isAnimated={!reduceMotion} /> Your next step</div>
             <h2 className="mt-4 font-display text-4xl font-extrabold leading-[1.04] tracking-[-.06em] text-white sm:text-5xl lg:text-6xl">Have something worth making?</h2>
             <p className="mt-5 max-w-xl text-sm leading-7 text-emerald-50/80">Tell us what you are working towards. We’ll help shape the brief, agree the scope and get the right work moving.</p>
           </div>

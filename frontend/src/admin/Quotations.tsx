@@ -110,6 +110,8 @@ export default function AdminQuotations() {
             <DataTable
               rows={rows}
               rowKey={(row) => row.id}
+              mobileTitleKey="id"
+              mobileTitle={(row) => <div className="min-w-0"><p className="font-semibold text-ink">{row.public_id}</p><p className="mt-1 break-words text-xs font-normal text-muted">{row.client_name || `Client #${row.client_id}`}</p></div>}
               columns={[
                 { key: "id", header: "Quotation", cell: (row) => <span className="font-semibold">{row.public_id}</span> },
                 { key: "request", header: "Request", hideBelow: "md", cell: (row) => `#${row.request_id}` },

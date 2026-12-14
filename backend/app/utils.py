@@ -96,6 +96,110 @@ def notify(db, user_id: int, title: str, body: str, kind: str = "info", request_
     stage_notification_email(db, user_id, request_id, kind=kind, event_id=event_id)
 
 
+def notify_many(db, user_ids, title: str, body: str, kind: str = "info",
+                request_id: int | None = None, event_id: str | None = None) -> None:
+    """Stage notifications for many users with bounded, batched DB queries.
+
+    This is used by realtime fan-out paths where calling ``notify`` once per
+    recipient caused repeated preference, account, subscription and outbox
+    lookups. All rows remain in the caller's transaction.
+    """
+    import uuid
+    from sqlalchemy import select
+    from app.models import (
+        Notification, NotificationOutbox, NotificationPreference,
+        PushSubscription, User,
+    )
+    from app.email_delivery import email_is_configured
+
+    ids = {int(user_id) for user_id in user_ids}
+    if not ids:
+        return
+    users = db.scalars(select(User).where(User.id.in_(ids), User.is_active.is_(True))).all()
+    if not users:
+        return
+    preferences = db.scalars(
+        select(NotificationPreference).where(NotificationPreference.user_id.in_([u.id for u in users]))
+    ).all()
+    by_user = {preference.user_id: preference for preference in preferences}
+    category = notification_category(kind)
+    event_id = event_id or uuid.uuid4().hex
+
+    in_app_users = []
+    push_users = []
+    email_users = []
+    for user in users:
+        preference = by_user.get(user.id)
+        categories = preference.categories if preference and isinstance(preference.categories, dict) else {}
+        category_enabled = categories.get(category, category != "marketing")
+        if preference is None or (preference.in_app_enabled and category_enabled):
+            in_app_users.append(user)
+        if (settings.vapid_public_key.strip() and settings.vapid_private_key.strip()
+                and preference and preference.push_enabled and category_enabled):
+            push_users.append(user)
+        if (email_is_configured() and preference and preference.email_enabled and category_enabled):
+            email_users.append(user)
+
+    for user in in_app_users:
+        db.add(Notification(user_id=user.id, title=title, body=body, kind=kind, request_id=request_id))
+
+    if push_users:
+        push_ids = [user.id for user in push_users]
+        subscriptions = db.scalars(
+            select(PushSubscription).where(PushSubscription.user_id.in_(push_ids))
+        ).all()
+        subscription_ids = [subscription.id for subscription in subscriptions]
+        already = set()
+        if subscription_ids:
+            already = set(db.scalars(
+                select(NotificationOutbox.subscription_id).where(
+                    NotificationOutbox.event_id == event_id,
+                    NotificationOutbox.channel == "push",
+                    NotificationOutbox.subscription_id.in_(subscription_ids),
+                )
+            ).all())
+        user_by_id = {user.id: user for user in push_users}
+        for subscription in subscriptions:
+            if subscription.id in already:
+                continue
+            user = user_by_id.get(subscription.user_id)
+            if user is None:
+                continue
+            role_base = "/client" if user.role == "client" else "/admin"
+            target = (f"{role_base}/projects/{int(request_id)}" if request_id is not None
+                      else f"{role_base}/notifications")
+            db.add(NotificationOutbox(
+                event_id=event_id, user_id=user.id, subscription_id=subscription.id,
+                channel="push", title="Campaign Services",
+                body="Open Campaign Services to view the latest update.",
+                target_url=target, category=category, status="pending", attempts=0, max_attempts=6,
+            ))
+
+    if email_users:
+        email_ids = [user.id for user in email_users]
+        already_email = set(db.scalars(
+            select(NotificationOutbox.user_id).where(
+                NotificationOutbox.event_id == event_id,
+                NotificationOutbox.channel == "email",
+                NotificationOutbox.subscription_id.is_(None),
+                NotificationOutbox.user_id.in_(email_ids),
+            )
+        ).all())
+        for user in email_users:
+            if user.id in already_email:
+                continue
+            role_base = "/client" if user.role == "client" else "/admin"
+            target = (f"{role_base}/projects/{int(request_id)}" if request_id is not None
+                      else f"{role_base}/notifications")
+            db.add(NotificationOutbox(
+                event_id=event_id, user_id=user.id, subscription_id=None,
+                channel="email", title="Campaign Services update",
+                body="Sign in to Campaign Services to view the latest update.",
+                target_url=target, category=category, status="pending", attempts=0, max_attempts=6,
+            ))
+    db.flush()
+
+
 def notification_category(kind: str) -> str:
     if kind in {"request", "status", "plan", "completed", "revision"}:
         return "requests"

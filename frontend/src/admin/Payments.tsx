@@ -39,6 +39,8 @@ export default function AdminPayments() {
             <DataTable
               rows={rows}
               rowKey={(row) => row.id}
+              mobileTitleKey="id"
+              mobileTitle={(row) => <div className="min-w-0"><p className="font-semibold text-ink">{row.public_id}</p><p className="mt-1 text-xs font-normal text-muted">Invoice #{row.invoice_id}</p></div>}
               columns={[
                 { key: "id", header: "Reference", cell: (row) => <span className="font-semibold">{row.public_id}</span> },
                 { key: "invoice", header: "Invoice ID", hideBelow: "md", cell: (row) => `#${row.invoice_id}` },
@@ -46,7 +48,7 @@ export default function AdminPayments() {
                 { key: "method", header: "Method", cell: (row) => row.method },
                 { key: "reference", header: "Reference", hideBelow: "lg", cell: (row) => row.reference || "—" },
                 { key: "date", header: "Date", hideBelow: "md", cell: (row) => dateText(row.created_at) },
-                { key: "action", header: "Action", cell: (row) => <button className="text-sm font-semibold text-danger hover:underline" type="button" onClick={() => { setTarget(row); form.reset({ amount: row.amount, reason: "" }); }}>Refund</button> },
+                { key: "action", header: "Action", cell: (row) => <button className="cs-btn-ghost w-full justify-center text-danger sm:w-auto" type="button" onClick={() => { setTarget(row); form.reset({ amount: row.amount, reason: "" }); }}>Refund</button> },
               ]}
             />
           )}

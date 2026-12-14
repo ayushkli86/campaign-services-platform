@@ -15,6 +15,13 @@ import { Button, Input } from "../components/ui-lib";
 import { AmbientField } from "../components/animations/AmbientField";
 import { FloatingStatusCard } from "../components/animations/FloatingStatusCard";
 import CampaignLogo from "../components/CampaignLogo";
+import ParticleButton from "../components/kokonutui/particle-button";
+// React Bits publishes this component as plain JSX without TypeScript declarations.
+// @ts-expect-error -- intentional JS component import
+import ShapeGrid from "../components/ShapeGrid";
+// React Bits publishes this component as plain JSX without TypeScript declarations.
+// @ts-expect-error -- intentional JS component import
+import WebThreads from "../components/WebThreads";
 
 function AuthCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   const reduceMotion = useReducedMotion();
@@ -216,6 +223,99 @@ function AuthCard({ title, description, children }: { title: string; description
   );
 }
 
+/** Shared, responsive shell for login and registration. Keep auth behavior in the forms. */
+function LoginShell({ children, mode = "login" }: { children: ReactNode; mode?: "login" | "register" }) {
+  const reduceMotion = useReducedMotion();
+  const isRegister = mode === "register";
+  return (
+    <div className="relative isolate min-h-[100svh] overflow-x-hidden bg-[#f5f7f4] text-[#18352c] md:grid md:min-h-[100svh] md:grid-cols-[minmax(300px,.88fr)_minmax(0,1.12fr)]">
+      <aside className="relative isolate flex min-h-[290px] flex-col justify-start overflow-hidden bg-[#062d25] px-5 pb-6 pt-5 text-white sm:min-h-[310px] sm:px-9 sm:pt-7 md:sticky md:top-0 md:h-[100svh] md:min-h-[620px] md:px-8 md:pb-9 md:pt-8 lg:px-12">
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
+          <WebThreads
+            colors={["#1c9b70", "#8bc8b2"]}
+            coreColor="#FFFFFF"
+            threadCount={4}
+            spread={0.12}
+            style={{ width: "100%", height: "100%" }}
+          />
+          <div className="absolute inset-0 bg-[#062d25]/55" />
+        </div>
+        <Link to="/" aria-label="Campaign Services home" className="relative z-10 w-fit rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+          <CampaignLogo height={38} theme="dark" />
+        </Link>
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          className="relative z-10 mt-7 max-w-[470px] md:mt-9 md:pb-0 lg:mt-10"
+        >
+          <p className="mb-4 text-[11px] font-bold uppercase tracking-[.12em] text-emerald-200">Campaign Services · Client portal</p>
+          <h2 className="max-w-[440px] font-display text-[2rem] font-extrabold leading-[1.1] tracking-normal sm:text-[2.5rem] lg:text-[3rem]">
+            {isRegister ? <>Good work starts with <span className="text-emerald-300">a clear plan.</span></> : <>Your work, <span className="text-emerald-300">all in one place.</span></>}
+          </h2>
+          <p className="mt-4 max-w-[390px] text-sm leading-6 text-emerald-50/75 sm:text-[15px]">
+            {isRegister
+              ? "Create an account to request services, follow project progress and receive completed work."
+              : "Sign in to follow projects, review quotations, exchange messages and access your deliverables."}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-x-5 gap-y-3 text-xs font-medium text-emerald-50/75 sm:mt-7">
+            {[
+              { icon: FolderKanban, label: "Project updates" },
+              { icon: MessageSquare, label: "Messages" },
+              { icon: ShieldCheck, label: "Private access" },
+            ].map(({ icon: Icon, label }, index) => (
+              <motion.span
+                key={label}
+                initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, delay: 0.12 + index * 0.07 }}
+                className="inline-flex items-center gap-2"
+              >
+                <Icon size={15} className="text-emerald-300" />
+                {label}
+              </motion.span>
+            ))}
+          </div>
+        </motion.div>
+        <p className="relative z-10 mt-auto hidden pt-8 text-[11px] text-emerald-50/50 md:block">© {new Date().getFullYear()} Campaign Services</p>
+      </aside>
+
+      <section className="relative z-10 isolate flex min-w-0 items-start justify-center overflow-hidden px-4 pb-8 pt-5 sm:px-8 sm:pb-12 sm:pt-8 md:min-h-[100svh] md:items-center md:px-8 md:py-12 lg:px-12">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 opacity-70">
+          <ShapeGrid
+            shape="square"
+            direction="none"
+            lineColor="#2a2734"
+            hoverColor="#ffffff"
+            hoverFillColor="#ffffff"
+            fillOpacity={0.15}
+            cellSize={40}
+            speed={0.5}
+            tiltX={0}
+            tiltY={0}
+            rainbow={false}
+            style={{ width: "100%", height: "100%" }}
+          />
+        </div>
+        <div className="relative z-10 w-full max-w-[460px]">
+          <motion.div
+            key={mode}
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="rounded-[1.5rem] border border-[#e4eae5] bg-white px-5 py-7 shadow-[0_18px_55px_rgba(18,60,45,.08)] sm:rounded-[1.75rem] sm:px-9 sm:py-9"
+          >
+            {children}
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-[#e8ede9] pt-5 text-center text-[10px] font-medium text-[#829087]">
+              <LockKeyhole size={13} className="text-[#16835e]" /> Secure account access <span className="text-[#c1cbc4]">·</span> Your details stay private
+            </div>
+          </motion.div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 const loginSchema = z.object({ email: z.string().email("Enter a valid email"), password: z.string().min(1, "Enter your password") });
 type LoginValues = z.infer<typeof loginSchema>;
 
@@ -226,7 +326,6 @@ export function Login() {
   const location = useLocation();
   const toast = useToast();
   const [showPassword, setShowPassword] = useState(false);
-  const reduceMotion = useReducedMotion();
   const form = useForm<z.input<typeof loginSchema>, unknown, z.output<typeof loginSchema>>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
   const mutation = useApiMutation<AuthUserResult, LoginValues>(
     (values) => login(values.email, values.password),
@@ -240,7 +339,12 @@ export function Login() {
     },
   );
   return (
-    <AuthCard title="Welcome back" description="Use your work email to open the client portal or operations workspace.">
+    <LoginShell>
+      <div className="mb-7">
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-[.12em] text-[#16835e]">Account access</p>
+        <h1 className="text-[2.35rem] font-extrabold leading-[1.08] tracking-normal text-[#142f27] sm:text-[2.7rem]">Welcome back</h1>
+        <p className="mt-3 text-sm leading-6 text-[#718078]">Sign in to continue to your projects, messages and deliverables.</p>
+      </div>
       {!ready ? (
         <div role="status" aria-label="Preparing sign-in form" className="mt-7 space-y-5">
           <span className="sr-only">Checking your session…</span>
@@ -249,81 +353,76 @@ export function Login() {
           <div className="cs-skeleton h-12 w-full rounded-xl" />
         </div>
       ) : (
-        <motion.form
-          initial={reduceMotion ? false : "hidden"}
-          animate={reduceMotion ? undefined : "visible"}
-          variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.08, delayChildren: 0.08 } } }}
-          className="mt-7 space-y-5"
+        <form
+          className="space-y-5"
           onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
         >
-          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0 } }}>
-            <Field label="Email address" error={form.formState.errors.email?.message}>
-              <Input
-                type="email"
-                autoComplete="email"
-                placeholder="you@company.com"
-                aria-invalid={!!form.formState.errors.email}
-                startIcon={<Mail size={16} aria-hidden />}
-                className="min-h-[56px] rounded-2xl border-[#dce9e1] bg-[#f7fbf8] text-[15px] shadow-[0_2px_8px_rgba(16,65,49,.035)] focus-visible:border-emerald-500 focus-visible:ring-4 focus-visible:ring-emerald-500/10"
-                {...form.register("email")}
-              />
-            </Field>
-          </motion.div>
-          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0 } }}>
-            <Field label="Password" error={form.formState.errors.password?.message}>
-              <Input
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                aria-invalid={!!form.formState.errors.password}
-                startIcon={<LockKeyhole size={16} aria-hidden />}
-                className="min-h-[56px] rounded-2xl border-[#dce9e1] bg-[#f7fbf8] text-[15px] shadow-[0_2px_8px_rgba(16,65,49,.035)] focus-visible:border-emerald-500 focus-visible:ring-4 focus-visible:ring-emerald-500/10"
-                endIcon={
-                  <button
-                    type="button"
-                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword((value) => !value)}
-                  >
-                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                  </button>
-                }
-                {...form.register("password")}
-              />
-            </Field>
-          </motion.div>
-          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }} className="-mt-1 flex justify-end">
-            <Link to="/reset-password" className="text-xs font-semibold text-brand-700 transition-colors hover:text-brand-900">
-              Forgot password?
-            </Link>
-          </motion.div>
-          <motion.div variants={reduceMotion ? undefined : { hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
-            <Button
+          <Field label="Email address" error={form.formState.errors.email?.message}>
+            <Input
+              type="email"
+              autoComplete="email"
+              placeholder="you@company.com"
+              aria-invalid={!!form.formState.errors.email}
+              startIcon={<Mail size={16} aria-hidden />}
+              className="min-h-[52px] rounded-xl border-[#dce5df] bg-white text-[15px] shadow-none focus-visible:border-emerald-600 focus-visible:ring-4 focus-visible:ring-emerald-600/10"
+              {...form.register("email")}
+            />
+          </Field>
+          <Field label="Password" error={form.formState.errors.password?.message}>
+            <Input
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              aria-invalid={!!form.formState.errors.password}
+              startIcon={<LockKeyhole size={16} aria-hidden />}
+              className="min-h-[52px] rounded-xl border-[#dce5df] bg-white text-[15px] shadow-none focus-visible:border-emerald-600 focus-visible:ring-4 focus-visible:ring-emerald-600/10"
+              endIcon={
+                <button
+                  type="button"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((value) => !value)}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              }
+              {...form.register("password")}
+            />
+          </Field>
+          <div className="flex justify-end pt-0.5">
+            <Link to="/reset-password" className="text-xs font-semibold text-[#087451] transition-colors hover:text-[#064f38]">Forgot password?</Link>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-stretch gap-2">
+            <ParticleButton
               type="submit"
-              variant="primary"
-              size="xl"
-              loading={mutation.isPending}
-              className="group min-h-[56px] rounded-2xl bg-[#087451] text-[15px] shadow-[0_12px_28px_rgba(8,116,81,.20)] hover:bg-[#066447] hover:shadow-[0_16px_34px_rgba(8,116,81,.24)]"
+              variant="default"
+              size="lg"
+              status={mutation.isPending ? "pending" : "idle"}
+              disabled={mutation.isPending}
+              particles={false}
+              pendingLabel="Signing in…"
+              className="h-[52px] min-w-0 w-full rounded-xl bg-[#087451] text-sm font-semibold text-white shadow-none hover:bg-[#066447]"
             >
-              {mutation.isPending ? "Signing in…" : (
-                <>
-                  Continue
-                  <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
-                </>
-              )}
-            </Button>
-          </motion.div>
-        </motion.form>
+              Sign in <ArrowRight size={16} className="transition-transform duration-200 group-hover/status:translate-x-1 motion-reduce:transition-none" />
+            </ParticleButton>
+            <Link
+              to="/signup"
+              className="inline-flex min-h-[52px] items-center justify-center rounded-xl border border-[#dce5df] bg-white px-4 text-sm font-bold text-[#52645b] transition hover:border-emerald-300 hover:text-[#087451] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            >
+              Sign up
+            </Link>
+          </div>
+        </form>
       )}
-      <p className="mt-7 text-center text-sm text-muted">New here? <Link className="font-bold text-brand-700 hover:underline" to="/register">Create a client account</Link></p>
-    </AuthCard>
+
+    </LoginShell>
   );
 }
 type AuthUserResult = { id: number; name: string; email: string; role: string };
 
 const passwordSchema = z.string()
-  .min(12, "Use at least 12 characters")
+  .min(8, "Use at least 8 characters")
   .max(128, "Password must be 128 characters or fewer")
   .refine((value) => new TextEncoder().encode(value).length <= 72, "Password must be 72 UTF-8 bytes or fewer");
 
@@ -351,25 +450,34 @@ export function Register() {
     },
   );
   return (
-    <AuthCard title="Create your account" description="A dedicated place to request services, track projects and receive your finished work.">
-      <form className="mt-7 space-y-5" noValidate onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+    <LoginShell mode="register">
+      <div className="mb-7">
+        <h1 className="font-display text-[2.35rem] font-extrabold leading-[1.08] tracking-normal text-[#142f27] sm:text-[2.7rem]">Create your <span className="text-[#0b9465]">account.</span></h1>
+      </div>
+      <form className="space-y-4" noValidate onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
         <Field label="Full name" error={form.formState.errors.name?.message}>
-          <Input autoComplete="name" placeholder="Your name" aria-invalid={!!form.formState.errors.name} startIcon={<UserRound size={16} aria-hidden />} {...form.register("name")} />
+          <Input autoComplete="name" placeholder="Your name" aria-invalid={!!form.formState.errors.name} startIcon={<UserRound size={16} aria-hidden />} className="min-h-[50px] rounded-xl border-[#dce5df] bg-white text-[15px] shadow-none focus-visible:border-emerald-600 focus-visible:ring-4 focus-visible:ring-emerald-600/10" {...form.register("name")} />
         </Field>
         <Field label="Email address" error={form.formState.errors.email?.message}>
-          <Input type="email" autoComplete="email" placeholder="you@company.com" aria-invalid={!!form.formState.errors.email} startIcon={<Mail size={16} aria-hidden />} {...form.register("email")} />
+          <Input type="email" autoComplete="email" placeholder="you@company.com" aria-invalid={!!form.formState.errors.email} startIcon={<Mail size={16} aria-hidden />} className="min-h-[50px] rounded-xl border-[#dce5df] bg-white text-[15px] shadow-none focus-visible:border-emerald-600 focus-visible:ring-4 focus-visible:ring-emerald-600/10" {...form.register("email")} />
         </Field>
-        <Field label="Password" error={form.formState.errors.password?.message} hint="At least 12 characters. Maximum 72 UTF-8 bytes.">
-          <Input type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a strong password" aria-invalid={!!form.formState.errors.password} startIcon={<LockKeyhole size={16} aria-hidden />} endIcon={<button type="button" className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
+        <Field label="Password" error={form.formState.errors.password?.message} hint="At least 8 characters. Maximum 72 UTF-8 bytes.">
+          <Input type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a strong password" aria-invalid={!!form.formState.errors.password} startIcon={<LockKeyhole size={16} aria-hidden />} className="min-h-[50px] rounded-xl border-[#dce5df] bg-white text-[15px] shadow-none focus-visible:border-emerald-600 focus-visible:ring-4 focus-visible:ring-emerald-600/10" endIcon={<button type="button" className="flex h-11 w-11 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
               {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>} {...form.register("password")} />
         </Field>
-        <Button type="submit" variant="primary" size="xl" loading={mutation.isPending} className="shadow-[0_10px_28px_rgba(8,116,81,.18)]">
-          {mutation.isPending ? "Creating account…" : (<>Create account <ArrowRight size={16} /></>)}
+        <Button type="submit" variant="primary" size="xl" loading={mutation.isPending} className="group min-h-[52px] w-full rounded-xl bg-[#087451] text-sm font-semibold text-white shadow-none hover:bg-[#066447]">
+          {mutation.isPending ? "Creating account…" : (<>Create account <ArrowRight size={16} className="transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transition-none" /></>)}
         </Button>
       </form>
-      <p className="mt-5 text-center text-sm text-muted">Already have an account? <Link className="font-bold text-brand-700" to="/login">Sign in</Link></p>
-    </AuthCard>
+      <p className="mt-6 text-center text-sm text-[#718078]">
+        Already have an account?{" "}
+        <Link to="/login" className="inline-flex min-h-11 items-center rounded-md px-1 font-bold text-[#087451] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+          Sign in
+        </Link>
+      </p>
+
+    </LoginShell>
   );
 }
 
@@ -384,6 +492,7 @@ export function ResetPassword() {
   const fragmentToken = new URLSearchParams(location.hash.replace(/^#/, "")).get("token") || "";
   const resetToken = fragmentToken || search.get("token") || "";
   const [mode, setMode] = useState<"request" | "reset">(resetToken ? "reset" : "request");
+  const [showNewPassword, setShowNewPassword] = useState(false);
   useEffect(() => {
     if (location.hash) {
       navigate({ pathname: location.pathname, search: location.search }, { replace: true });
@@ -425,26 +534,29 @@ export function ResetPassword() {
 
   return (
     <>
-      <AuthCard title={mode === "request" ? "Request a reset link" : "Choose a new password"} description={mode === "request" ? "If email delivery is configured and the account exists, a secure reset link will be sent to its registered address." : "Choose a new password for your account."}>
+      <LoginShell>
+        <div className="mb-7">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-[.12em] text-[#16835e]">Account recovery</p>
+          <h1 className="text-[2.15rem] font-extrabold leading-[1.08] tracking-normal text-[#142f27] sm:text-[2.5rem]">{mode === "request" ? "Reset your password" : "Choose a new password"}</h1>
+        </div>
         {mode === "request" ? (
           <form className="mt-6 space-y-4" onSubmit={requestForm.handleSubmit(() => setConfirm(true))}>
             <Field label="Email" error={requestForm.formState.errors.email?.message}>
               <Input type="email" autoComplete="email" startIcon={<Mail size={16} aria-hidden />} aria-invalid={!!requestForm.formState.errors.email} {...requestForm.register("email")} />
             </Field>
-            <Button type="submit" variant="primary" size="xl">Request reset link</Button>
+            <Button type="submit" variant="primary" size="xl" className="min-h-[52px] w-full rounded-xl bg-[#087451] text-sm font-semibold text-white hover:bg-[#066447]">Request reset link <ArrowRight size={16} /></Button>
           </form>
         ) : (
           <form className="mt-6 space-y-4" onSubmit={resetForm.handleSubmit((values) => resetMutation.mutate(values))}>
             <Field label="Reset token" error={resetForm.formState.errors.token?.message}>
               <Input aria-invalid={!!resetForm.formState.errors.token} {...resetForm.register("token")} />
             </Field>
-            <Field label="New password" error={resetForm.formState.errors.new_password?.message} hint="At least 12 characters.">
-              <Input type="password" autoComplete="new-password" startIcon={<LockKeyhole size={16} aria-hidden />} aria-invalid={!!resetForm.formState.errors.new_password} {...resetForm.register("new_password")} />
+            <Field label="New password" error={resetForm.formState.errors.new_password?.message} hint="At least 8 characters.">
+            <Input type={showNewPassword ? "text" : "password"} autoComplete="new-password" placeholder="Enter at least 8 characters" startIcon={<LockKeyhole size={16} aria-hidden />} aria-invalid={!!resetForm.formState.errors.new_password} endIcon={<button type="button" className="flex h-11 w-11 items-center justify-center rounded-lg text-muted transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-label={showNewPassword ? "Hide password" : "Show password"} aria-pressed={showNewPassword} onClick={() => setShowNewPassword((value) => !value)}>{showNewPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>} {...resetForm.register("new_password")} />
             </Field>
-            <Button type="submit" variant="primary" size="xl" loading={resetMutation.isPending}>Update password</Button>
+            <Button type="submit" variant="primary" size="xl" loading={resetMutation.isPending} className="min-h-[52px] w-full rounded-xl bg-[#087451] text-sm font-semibold text-white hover:bg-[#066447]">Update password <ArrowRight size={16} /></Button>
           </form>
         )}
-        <p className="mt-5 text-sm"><Link className="font-semibold text-brand-600" to="/login">Back to sign in</Link></p>
         <ConfirmDialog
           open={confirm}
           title="Request a password reset?"
@@ -454,7 +566,7 @@ export function ResetPassword() {
           onClose={() => setConfirm(false)}
           onConfirm={() => requestMutation.mutate(requestForm.getValues())}
         />
-      </AuthCard>
+      </LoginShell>
     </>
   );
 }

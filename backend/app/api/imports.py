@@ -21,7 +21,7 @@ from app.models import Message, SMSCampaign, ServiceRequest, User
 from app.catalog import canonical_status
 from app.workflow_states import TERMINAL_STAGES
 from app.security import current_user, require_roles
-from app.utils import notify
+from app.utils import notify, notify_many
 
 router = APIRouter(prefix="/api/v1")
 MANAGE = ("admin", "super_admin", "manager")
@@ -35,13 +35,13 @@ IMPORT_LIMIT_BYTES = 5 * 1024 * 1024
 
 
 @router.post("/client/sms/import")
-async def import_sms_recipients(
+def import_sms_recipients(
     upload: UploadFile = File(...),
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
     """Parse a CSV/XLSX recipient file. Returns numbers for review; sends nothing."""
-    data = await upload.read(IMPORT_LIMIT_BYTES + 1)
+    data = upload.file.read(IMPORT_LIMIT_BYTES + 1)
     if len(data) > IMPORT_LIMIT_BYTES:
         raise HTTPException(413, "Recipient file exceeds the 5 MB limit")
     if not data:
@@ -54,7 +54,7 @@ async def import_sms_recipients(
 
 
 @router.post("/admin/sms-campaigns/{campaign_id}/import")
-async def import_campaign_recipients(
+def import_campaign_recipients(
     campaign_id: int,
     upload: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -80,7 +80,7 @@ async def import_campaign_recipients(
         )
         if sent_or_unknown is not None:
             raise HTTPException(409, "Recipients cannot be changed on a paused campaign with submitted or uncertain messages")
-    data = await upload.read(IMPORT_LIMIT_BYTES + 1)
+    data = upload.file.read(IMPORT_LIMIT_BYTES + 1)
     if len(data) > IMPORT_LIMIT_BYTES:
         raise HTTPException(413, "Recipient file exceeds the 5 MB limit")
     parsed = contacts.parse_contacts(upload.filename or "", data)
@@ -120,7 +120,7 @@ async def import_campaign_recipients(
 
 
 @router.post("/client/files/bulk", status_code=201)
-async def bulk_photo_upload(
+def bulk_photo_upload(
     request_id: int,
     uploads: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
@@ -141,7 +141,7 @@ async def bulk_photo_upload(
     total_size = 0
     try:
         for upload in uploads:
-            safe_name, temporary_path, size = await _prepare(upload)
+            safe_name, temporary_path, size = _prepare(upload)
             prepared.append((upload, safe_name, temporary_path, size))
             total_size += size
             if total_size > settings.max_upload_bytes:
@@ -155,12 +155,12 @@ async def bulk_photo_upload(
                 _store(db, safe_name, temporary_path, size, request.id, user, "source")
             )
 
-        for who in db.scalars(
+        recipients = db.scalars(
             select(User).where(User.role.in_(["admin", "super_admin", "manager"]))
-        ).all():
-            notify(db, who.id, "New photo batch",
-                   f"{len(saved)} files uploaded for {request.public_id}",
-                   kind="file", request_id=request.id)
+        ).all()
+        notify_many(db, [who.id for who in recipients], "New photo batch",
+                    f"{len(saved)} files uploaded for {request.public_id}",
+                    kind="file", request_id=request.id)
         record(db, user, "photos_uploaded", "service_request", request.id,
                "", f"count={len(saved)}")
         db.commit()

@@ -22,6 +22,7 @@ PUBLIC_ROUTES = [
     "/reset-password", "/privacy-policy", "/terms-and-conditions",
 ]
 VIEWPORTS = [320, 390, 768, 1440]
+PHONE_VIEWPORTS = [320, 360, 390, 430, 768, 1440]
 
 
 def _assert_no_document_overflow(page, route: str, width: int) -> None:
@@ -61,4 +62,11 @@ def test_public_auth_admin_and_client_routes_fit_common_viewports(watched_page, 
     for width in VIEWPORTS:
         _check_routes(page, base, CLIENT_ROUTES, width)
 
+    assert_no_browser_errors(errors)
+
+
+def test_public_routes_fit_phone_tablet_and_desktop_viewports(watched_page, config):
+    page, errors = watched_page
+    for width in PHONE_VIEWPORTS:
+        _check_routes(page, config.base_url, PUBLIC_ROUTES, width)
     assert_no_browser_errors(errors)

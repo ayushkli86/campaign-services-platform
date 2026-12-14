@@ -186,6 +186,8 @@ export default function AdminFollowUps() {
             <DataTable
               rows={rows}
               rowKey={(row) => row.id}
+              mobileTitleKey="task"
+              mobileTitle={(row) => <div className="min-w-0"><p className="break-words font-semibold text-ink">{row.title}</p><p className="mt-1 text-xs font-normal text-muted">{row.client_name}</p></div>}
               columns={[
                 {
                   key: "due",
@@ -242,7 +244,7 @@ export default function AdminFollowUps() {
                   key: "action",
                   header: "Action",
                   cell: (row) => row.status === "open" && (
-                    <button className="cs-btn-secondary px-3 py-1.5 text-xs" type="button" onClick={() => { setCompleting(row); setOutcome(""); }}>
+                    <button className="cs-btn-secondary w-full justify-center px-3 py-1.5 text-xs sm:w-auto" type="button" onClick={() => { setCompleting(row); setOutcome(""); }}>
                       Complete
                     </button>
                   ),

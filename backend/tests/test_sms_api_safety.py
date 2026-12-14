@@ -406,6 +406,26 @@ def test_client_sms_recipients_do_not_expose_provider_metadata(client, campaign)
     assert "raw provider diagnostic details" not in response.text
 
 
+def test_sms_recipient_lists_are_bounded_and_paginated(client, campaign):
+    first = client.get(
+        f"/api/v1/client/sms/campaigns/{campaign['id']}/recipients?limit=1",
+        headers=auth(campaign["client_token"]),
+    )
+    second = client.get(
+        f"/api/v1/client/sms/campaigns/{campaign['id']}/recipients?skip=1&limit=1",
+        headers=auth(campaign["client_token"]),
+    )
+    assert first.status_code == second.status_code == 200
+    assert len(first.json()) == len(second.json()) == 1
+    assert first.json()[0]["id"] != second.json()[0]["id"]
+
+    oversized = client.get(
+        f"/api/v1/client/sms/campaigns/{campaign['id']}/recipients?limit=501",
+        headers=auth(campaign["client_token"]),
+    )
+    assert oversized.status_code == 422
+
+
 def test_sms_gateway_builds_valid_url_for_unbracketed_ipv6_host(client):
     _, admin_email, admin_password = make_user("admin")
     admin_token = login(client, admin_email, admin_password)

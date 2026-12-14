@@ -1,5 +1,5 @@
 import { Archive, Download, File, FileSpreadsheet, FileText, Film, Image as ImageIcon } from "lucide-react";
-import { api, downloadAttachment, errorMessage } from "../lib/api";
+import { downloadAttachment, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
 import { bytes, dateText, label } from "../lib/format";
 import type { Attachment } from "../lib/types";

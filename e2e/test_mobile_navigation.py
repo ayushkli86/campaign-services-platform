@@ -1,7 +1,7 @@
 from utils import assert_no_browser_errors, fill_login
 
 
-def test_public_and_workspace_mobile_navigation_support_escape_and_route_close(watched_page, config):
+def test_public_mobile_navigation_supports_escape_focus_and_route_close(watched_page, config):
     page, errors = watched_page
     page.set_viewport_size({"width": 390, "height": 844})
 
@@ -16,9 +16,13 @@ def test_public_and_workspace_mobile_navigation_support_escape_and_route_close(w
     assert page.evaluate("document.activeElement?.textContent?.trim()") == "Home"
     assert page.locator("body").evaluate("(element) => element.style.overflow") == "hidden"
 
-    # Shift+Tab from the first item wraps to the last; Tab wraps back.
+    # Shift+Tab from the first item wraps to the last focusable control (the
+    # language switcher follows the sign-in actions); Tab wraps back to Home.
+    last_focusable = public_nav.locator(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    ).last
     page.keyboard.press("Shift+Tab")
-    assert page.evaluate("document.activeElement?.textContent?.trim()") == "Sign in"
+    assert page.evaluate("element => element === document.activeElement", last_focusable.element_handle())
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement?.textContent?.trim()") == "Home"
 
@@ -32,6 +36,12 @@ def test_public_and_workspace_mobile_navigation_support_escape_and_route_close(w
     page.wait_for_url("**/services")
     public_nav.wait_for(state="hidden")
 
+    assert_no_browser_errors(errors)
+
+
+def test_workspace_mobile_navigation_supports_escape_focus_and_route_close(watched_page, config):
+    page, errors = watched_page
+    page.set_viewport_size({"width": 390, "height": 844})
     page.goto(config.base_url + "/admin/dashboard", wait_until="networkidle")
     fill_login(page, config.admin_email, config.admin_password, config.base_url + "/admin/dashboard")
     workspace_toggle = page.get_by_role("button", name="Open navigation")

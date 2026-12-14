@@ -7,7 +7,7 @@ from datetime import date, datetime
 class RegisterIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
     @field_validator("password")
     @classmethod
@@ -123,7 +123,7 @@ class ContactIn(BaseModel):
 
 class ContactConvertIn(BaseModel):
     existing_client_id: int | None = Field(default=None, gt=0)
-    password: str | None = Field(default=None, min_length=12, max_length=72)
+    password: str | None = Field(default=None, min_length=8, max_length=72)
     organization: str = Field(default="", max_length=160)
 
 
@@ -141,7 +141,7 @@ class PasswordResetIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     token: str = Field(min_length=20, max_length=200)
-    new_password: str = Field(min_length=12, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
     @field_validator("new_password")
     @classmethod
@@ -327,7 +327,7 @@ class ServiceCategoryIn(BaseModel):
 class AccountIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     role: str = Field(default="staff", pattern="^(staff|manager|admin)$")
     phone: str = Field(max_length=30, default="")
     organization: str = Field(max_length=160, default="")

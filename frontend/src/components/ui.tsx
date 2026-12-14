@@ -155,12 +155,18 @@ export function DataTable<T>({
   emptyTitle = "No data yet",
   emptyDescription = "There are no records to display.",
   rowKey,
+  mobileTitle,
+  mobileTitleKey,
 }: {
   rows: T[];
   columns: Array<Column<T>>;
   emptyTitle?: string;
   emptyDescription?: string;
   rowKey?: (row: T, index: number) => string | number;
+  /** Optional task-first heading for the phone card layout. */
+  mobileTitle?: (row: T) => ReactNode;
+  /** Column represented by mobileTitle; omit it from the detail list to avoid duplication. */
+  mobileTitleKey?: string;
 }) {
   const reduceMotion = useReducedMotion();
   if (rows.length === 0) return <EmptyState title={emptyTitle} description={emptyDescription} />;
@@ -175,50 +181,46 @@ export function DataTable<T>({
   };
 
   return (
-    <motion.div
-      className="overflow-x-auto -mx-1 sm:mx-0"
-      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reduceMotion ? 0 : 0.22 }}
-      role="region"
-      aria-label="Records table"
-      aria-describedby={hasResponsiveColumns ? scrollHintId : undefined}
-      tabIndex={0}
-    >
-      {hasResponsiveColumns && (
-        <p id={scrollHintId} className="cs-mobile-scroll-hint px-3 pt-3">Some columns are hidden on smaller screens.</p>
-      )}
-      <table className="cs-table min-w-[440px] sm:min-w-0">
-        <caption className="sr-only">Records</caption>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th
-                key={column.key}
-                scope="col"
-                className={`cs-th ${column.className || ""} ${hideClass(column.hideBelow)}`}
-              >
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <motion.tr key={rowKey ? rowKey(row, index) : index} initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.18, delay: reduceMotion ? 0 : Math.min(index * 0.018, 0.16) }} className="transition-colors hover:bg-brand-50/50">
-              {columns.map((column) => (
-                <td
-                  key={column.key}
-                  className={`cs-td ${column.className || ""} ${hideClass(column.hideBelow)}`}
-                >
-                  {column.cell(row)}
-                </td>
+    <>
+      <div className="grid gap-3 sm:hidden" role="list" aria-label="Records">
+        {rows.map((row, index) => (
+          <motion.article key={rowKey ? rowKey(row, index) : index} role="listitem" initial={reduceMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.16, delay: reduceMotion ? 0 : Math.min(index * 0.012, 0.1) }} className="cs-mobile-record">
+            <div className="cs-mobile-record__primary">{mobileTitle ? mobileTitle(row) : columns[0]?.cell(row)}</div>
+            {columns.filter((column, index) => mobileTitle ? column.key !== mobileTitleKey : index > 0).length > 0 && <dl className="cs-mobile-record__details">
+              {columns.filter((column, index) => mobileTitle ? column.key !== mobileTitleKey : index > 0).map((column) => (
+                <div key={column.key} className="cs-mobile-record__field">
+                  <dt>{column.header}</dt>
+                  <dd>{column.cell(row)}</dd>
+                </div>
               ))}
-            </motion.tr>
-          ))}
-        </tbody>
-      </table>
-    </motion.div>
+            </dl>}
+          </motion.article>
+        ))}
+      </div>
+      <motion.div
+        className="hidden overflow-x-auto sm:block"
+        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduceMotion ? 0 : 0.22 }}
+        role="region"
+        aria-label="Records table"
+        aria-describedby={hasResponsiveColumns ? scrollHintId : undefined}
+        tabIndex={0}
+      >
+        {hasResponsiveColumns && <p id={scrollHintId} className="cs-mobile-scroll-hint px-3 pt-3">Some columns are hidden on smaller screens.</p>}
+        <table className="cs-table min-w-[440px] sm:min-w-0">
+          <caption className="sr-only">Records</caption>
+          <thead><tr>{columns.map((column) => <th key={column.key} scope="col" className={`cs-th ${column.className || ""} ${hideClass(column.hideBelow)}`}>{column.header}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <motion.tr key={rowKey ? rowKey(row, index) : index} initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.18, delay: reduceMotion ? 0 : Math.min(index * 0.018, 0.16) }} className="transition-colors hover:bg-brand-50/50">
+                {columns.map((column) => <td key={column.key} className={`cs-td ${column.className || ""} ${hideClass(column.hideBelow)}`}>{column.cell(row)}</td>)}
+              </motion.tr>
+            ))}
+          </tbody>
+        </table>
+      </motion.div>
+    </>
   );
 }
 
@@ -234,13 +236,13 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-7 flex flex-col gap-4 border-b border-line/80 pb-6 motion-safe:animate-page-in sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-5 flex flex-col gap-3 border-b border-line/80 pb-5 motion-safe:animate-page-in sm:mb-7 sm:flex-row sm:items-end sm:justify-between sm:gap-4 sm:pb-6">
       <div className="min-w-0">
         {eyebrow && <p className="cs-eyebrow mb-2">{eyebrow}</p>}
-        <h1 className="font-display text-2xl font-bold sm:text-[28px]">{title}</h1>
+        <h1 className="font-display text-[26px] font-bold leading-tight sm:text-[28px]">{title}</h1>
         {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap gap-2 sm:w-auto">{actions}</div>}
     </header>
   );
 }
@@ -271,7 +273,7 @@ export function SectionCard({
       aria-label={typeof title === "string" ? title : undefined}
     >
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/80 px-5 py-4 sm:px-6 sm:py-[18px]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line/80 px-4 py-3.5 sm:gap-3 sm:px-6 sm:py-[18px]">
           <div className="min-w-0">
             {title && <h2 className="font-display text-[15px] font-bold">{title}</h2>}
             {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
@@ -279,7 +281,7 @@ export function SectionCard({
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className={padded ? "p-5 sm:p-6" : ""}>{children}</div>
+      <div className={padded ? "p-4 sm:p-6" : ""}>{children}</div>
     </motion.section>
   );
 }
@@ -297,10 +299,10 @@ export function FilterBar({ children, actions }: { children: ReactNode; actions?
 export function StatCard({ label: cardLabel, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   const reduceMotion = useReducedMotion();
   return (
-    <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} whileHover={reduceMotion ? undefined : { y: -2 }} transition={{ duration: reduceMotion ? 0 : 0.25 }} className="cs-panel p-5 sm:p-6">
-      <span aria-hidden className="mb-4 block h-1 w-10 rounded-full bg-brand-500/70" />
+    <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} whileHover={reduceMotion ? undefined : { y: -2 }} transition={{ duration: reduceMotion ? 0 : 0.25 }} className="cs-panel min-w-0 p-3.5 sm:p-6">
+      <span aria-hidden className="mb-3 block h-1 w-9 rounded-full bg-brand-500/70 sm:mb-4 sm:w-10" />
       <p className="text-xs font-medium text-muted">{cardLabel}</p>
-      <p className="mt-2 font-display text-[26px] font-bold tracking-tight tabular-nums">{value}</p>
+      <p className="mt-1.5 break-words font-display text-[clamp(1.2rem,5vw,1.625rem)] font-bold tracking-tight tabular-nums sm:mt-2 sm:text-[26px]">{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </motion.div>
   );

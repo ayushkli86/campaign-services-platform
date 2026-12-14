@@ -16,7 +16,7 @@ import GradientButton from "../components/kokonutui/gradient-button";
 const schema = z.object({
   name: z.string().min(2, "Enter a name").max(160),
   email: z.string().email("Enter a valid email"),
-  password: z.string().min(12, "Use at least 12 characters").max(128),
+  password: z.string().min(8, "Use at least 8 characters").max(128),
   phone: z.string().max(30).default(""),
   organization: z.string().max(160).default(""),
   service_types: z.string().max(500).default(""),
@@ -77,7 +77,7 @@ export default function AdminClients() {
         <form className="cs-panel mb-5 grid gap-4 p-6 sm:grid-cols-2" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
           <Field label="Name" error={form.formState.errors.name?.message}><input className="cs-input" {...form.register("name")} /></Field>
           <Field label="Email" error={form.formState.errors.email?.message}><input className="cs-input" type="email" {...form.register("email")} /></Field>
-          <Field label="Temporary password" error={form.formState.errors.password?.message} hint="At least 12 characters. Share it with the client securely."><input className="cs-input" type="password" {...form.register("password")} /></Field>
+          <Field label="Temporary password" error={form.formState.errors.password?.message} hint="At least 8 characters. Share it with the client securely."><input className="cs-input" type="password" {...form.register("password")} /></Field>
           <Field label="Phone" error={form.formState.errors.phone?.message}><input className="cs-input" {...form.register("phone")} /></Field>
           <Field label="Organization" error={form.formState.errors.organization?.message}><input className="cs-input" {...form.register("organization")} /></Field>
           <Field label="Service types" error={form.formState.errors.service_types?.message} hint="Comma-separated service types."><input className="cs-input" {...form.register("service_types")} /></Field>

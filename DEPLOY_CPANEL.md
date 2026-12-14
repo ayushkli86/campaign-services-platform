@@ -68,6 +68,10 @@ Set environment variables in cPanel's Python application configuration. cPanel's
 | `APP_ROOT_PATH` | `/api` (must match the cPanel Application URL mount) |
 | `SECRET_KEY` | Unique random value, at least 32 characters |
 | `DATABASE_URL` | Provider-issued PostgreSQL SQLAlchemy URL, e.g. `postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/DBNAME`. Use `127.0.0.1`, not `localhost` (which can resolve to IPv6 `::1`). The release script ignores this value for the deploy and builds its own. |
+| `DB_POOL_SIZE` | 10 persistent PostgreSQL connections per application process by default. |
+| `DB_MAX_OVERFLOW` | 20 temporary connections above the pool by default; combined default ceiling is 30 checked-out connections per process. |
+| `DB_POOL_TIMEOUT` | 10 seconds to wait for a database connection before returning an error. |
+| `DB_POOL_RECYCLE` | 1800 seconds; recycle older idle connections to avoid stale hosting-provider connections. |
 | `AUTO_CREATE_TABLES` | `0` |
 | `DEV_AUTH_TOKENS` | `0` |
 | `RATE_LIMIT_ENABLED` | `1` |
@@ -205,9 +209,11 @@ Also test file uploads/downloads, expired sessions, invalid permissions, form va
 - Restrict filesystem permissions to the cPanel account.
 - Keep `SECRET_KEY`, database credentials, and provider tokens out of source control.
 - The current cPanel deployment uses a single Python application process. The rate limiter is process-local; it is not a distributed rate limiter.
+- SQLAlchemy's default PostgreSQL pool allows up to 30 checked-out connections per application process (10 pooled + 20 overflow). This is a connection ceiling, not a guarantee of 30-user capacity. Confirm the PostgreSQL account's connection allowance before increasing it; if the provider allows fewer connections, lower `DB_POOL_SIZE` and `DB_MAX_OVERFLOW`. If multiple application processes are enabled later, multiply the ceiling by the process count.
 - Do not add Redis, Docker, extra workers, or paid services unless measured production needs justify them.
 - Email, SMS, and push delivery must be explicitly configured. Client submissions and approvals do not automatically send external messages.
 - Monitor application errors, database connection health, disk usage, upload growth, and backup completion.
+- API responses include `X-Request-ID` for support correlation and `Server-Timing: app;dur=...` for application request duration. The backend logs server exceptions, HTTP 5xx responses, and requests taking at least two seconds without logging request bodies or secrets. Retain these logs long enough to diagnose intermittent failures.
 
 ## 10. Known release gates
 

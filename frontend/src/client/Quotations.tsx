@@ -101,6 +101,8 @@ export default function ClientQuotations() {
               <DataTable
                 rows={rows}
                 rowKey={(row) => row.id}
+                mobileTitleKey="id"
+                mobileTitle={(row) => <div className="min-w-0"><p className="font-semibold text-ink">{row.public_id}</p><p className="mt-1 text-xs font-normal text-muted">{money(row.total, row.currency)} · {isExpired(row) ? "Expired" : label(row.status)}</p></div>}
                 columns={[
                   {
                     key: "id",
@@ -137,11 +139,11 @@ export default function ClientQuotations() {
                     header: "Actions",
                     cell: (row) =>
                       row.status === "sent" && !isExpired(row) ? (
-                        <div className="flex flex-wrap gap-1">
-                          <GradientButton className="h-9 rounded-lg px-3 text-xs" type="button" onClick={() => setTarget({ id: row.id, action: "accept" })} icon={<Check size={14} />}>
+                        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-1">
+                          <GradientButton className="h-10 w-full rounded-lg px-3 text-xs sm:h-9 sm:w-auto" type="button" onClick={() => setTarget({ id: row.id, action: "accept" })} icon={<Check size={14} />}>
                             Accept
                           </GradientButton>
-                          <GradientButton className="h-9 rounded-lg px-3 text-xs" type="button" variant="orange" onClick={() => setTarget({ id: row.id, action: "reject" })} icon={<X size={14} />}>
+                          <GradientButton className="h-10 w-full rounded-lg px-3 text-xs sm:h-9 sm:w-auto" type="button" variant="orange" onClick={() => setTarget({ id: row.id, action: "reject" })} icon={<X size={14} />}>
                             Reject
                           </GradientButton>
                         </div>

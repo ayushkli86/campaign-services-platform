@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api, errorMessage } from "../lib/api";
 import { useApiMutation, useApiQuery } from "../lib/query";
-import { dateText, label, money, safeJson } from "../lib/format";
+import { dateText, money, safeJson } from "../lib/format";
 import type { SmsCampaign, SmsProviderStatus, SmsRecipient } from "../lib/types";
 import { QueryPanel } from "../components/QueryPanel";
 import { SmsEstimatePanel } from "../components/SmsEstimatePanel";
@@ -18,8 +18,6 @@ const reconcileSchema = z.object({
   status: z.enum(["delivery_confirmed", "delivery_failed", "partially_delivered"]),
   resultsText: z.string().min(2, "Paste provider results as JSON"),
 });
-type ReconcileValues = z.infer<typeof reconcileSchema>;
-
 const UNSENT_STATUSES = new Set([
   "awaiting_review", "validation_failed", "awaiting_quote", "awaiting_client_approval",
   "awaiting_payment", "approved", "ready_to_send", "paused",

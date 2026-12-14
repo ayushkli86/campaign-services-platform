@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.audit import record
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.config import settings
 from app.events import publish
 from app.models import Message, SMSCampaign, ServiceRequest, SystemSetting, User
@@ -43,6 +44,29 @@ class TestSmsIn(BaseModel):
 
     recipient: str = Field(min_length=7, max_length=30)
     message_text: str = Field(min_length=1, max_length=5000)
+
+
+def _test_sms_provider():
+    """Read gateway settings in a worker thread; never query SQLAlchemy in ASGI."""
+    with SessionLocal() as db:
+        from app.aakashsms import AakashSMS
+        return AakashSMS.from_db(db)
+
+
+def _record_test_sms(user_id: int, recipient: str, succeeded: bool) -> None:
+    """Persist the test-send audit event using an isolated worker-thread session."""
+    with SessionLocal() as db:
+        from app.models import User
+        actor = db.get(User, user_id)
+        if actor is None:
+            return
+        record(
+            db, actor,
+            "sms_test_submitted" if succeeded else "sms_test_failed",
+            "sms_test", 0, "", f"recipient ending {recipient[-4:]}",
+            "success" if succeeded else "failed",
+        )
+        db.commit()
 
 
 def _client_campaign(db, campaign_id, user_id):
@@ -82,7 +106,7 @@ def validate_sms(data: SMSValidateIn, db: Session = Depends(get_db), user: User 
 
 
 @router.post("/admin/sms/test")
-async def send_test_sms(data: TestSmsIn, db: Session = Depends(get_db),
+async def send_test_sms(data: TestSmsIn,
                         user: User = Depends(require_roles("admin", "super_admin"))):
     """Send one explicitly requested test message to one validated number."""
     recipient = normalize_nepali_phone(data.recipient)
@@ -91,37 +115,38 @@ async def send_test_sms(data: TestSmsIn, db: Session = Depends(get_db),
     if not data.message_text.strip():
         raise HTTPException(400, "Message cannot be empty")
     try:
-        from app.aakashsms import AakashSMS
-        provider = AakashSMS.from_db(db)
+        provider = await run_in_threadpool(_test_sms_provider)
         result = await provider.send([recipient], data.message_text)
     except Exception:
         # Do not expose provider payloads, tokens, or gateway internals to the UI.
-        record(db, user, "sms_test_failed", "sms_test", 0,
-               "", f"recipient ending {recipient[-4:]}", "failed")
-        db.commit()
+        await run_in_threadpool(_record_test_sms, user.id, recipient, False)
         raise HTTPException(502, "Test SMS submission failed. Check gateway configuration and provider status.")
-    record(db, user, "sms_test_submitted", "sms_test", 0,
-           "", f"recipient ending {recipient[-4:]}")
-    db.commit()
+    await run_in_threadpool(_record_test_sms, user.id, recipient, True)
     return {"status": "submitted", "note": "Test message submitted to the provider. Delivery is not confirmed."}
 
 
-def _recipient_rows(db, campaign_id):
+def _recipient_rows(db, campaign_id, skip: int = 0, limit: int = 100):
     return db.scalars(select(Message).where(Message.campaign_id == campaign_id)
-                      .order_by(Message.id)).all()
+                      .order_by(Message.id).offset(skip).limit(limit)).all()
 
 
 @router.get("/client/sms/campaigns/{campaign_id}/recipients")
-def client_recipients(campaign_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def client_recipients(campaign_id: int, skip: int = 0, limit: int = 100,
+                      db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if skip < 0 or not 1 <= limit <= 500:
+        raise HTTPException(422, "skip must be non-negative and limit must be between 1 and 500")
     _client_campaign(db, campaign_id, user.id)
-    rows = _recipient_rows(db, campaign_id)
+    rows = _recipient_rows(db, campaign_id, skip, limit)
     return [{"id": m.id, "recipient": m.recipient, "status": m.status} for m in rows]
 
 
 @router.get("/admin/sms-campaigns/{campaign_id}/recipients")
-def admin_recipients(campaign_id: int, db: Session = Depends(get_db),
+def admin_recipients(campaign_id: int, skip: int = 0, limit: int = 100,
+                     db: Session = Depends(get_db),
                      user: User = Depends(require_roles(*MANAGE))):
-    rows = _recipient_rows(db, campaign_id)
+    if skip < 0 or not 1 <= limit <= 500:
+        raise HTTPException(422, "skip must be non-negative and limit must be between 1 and 500")
+    rows = _recipient_rows(db, campaign_id, skip, limit)
     return [{"id": m.id, "recipient": m.recipient, "status": m.status,
              "provider_id": m.provider_id, "error": m.error} for m in rows]
 

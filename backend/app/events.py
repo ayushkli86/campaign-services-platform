@@ -19,7 +19,7 @@ from app.catalog import canonical_status
 from app.db import get_db
 from app.models import RealtimeEvent, ServiceRequest, User
 from app.security import current_user
-from app.utils import notify
+from app.utils import notify_many
 
 router = APIRouter(prefix="/api/v1")
 
@@ -148,10 +148,12 @@ def publish(
         recipient_query = select(User).where(User.is_active.is_(True), or_(*recipient_conditions))
         recipients = db.scalars(recipient_query).all()
         title, body, kind = _admin_notice(event_type, payload)
-        for recipient in recipients:
-            if actor is not None and recipient.id == actor.id:
-                continue
-            notify(db, recipient.id, title, body, kind=kind, request_id=request.id, event_id=event_id)
+        recipient_ids = [
+            recipient.id for recipient in recipients
+            if actor is None or recipient.id != actor.id
+        ]
+        notify_many(db, recipient_ids, title, body, kind=kind,
+                    request_id=request.id, event_id=event_id)
     return request.version
 
 

@@ -14,7 +14,7 @@ import GradientButton from "../components/kokonutui/gradient-button";
 const schema = z.object({
   name: z.string().min(2, "Enter a name").max(160),
   email: z.string().email("Enter a valid email"),
-  password: z.string().min(12, "Use at least 12 characters").max(128),
+  password: z.string().min(8, "Use at least 8 characters").max(128),
   role: z.enum(["staff", "manager", "admin"]),
   phone: z.string().max(30).default(""),
   service_types: z.string().max(500).default(""),
